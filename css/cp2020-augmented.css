@@ -4483,7 +4483,8 @@ body.theme-light .chat-message .cyberpunk h4 { color: inherit; }
    The Attack total on a fire card carries its labelled terms (module/combat/attack-breakdown.js);
    hovering shows them in the same tooltip frame the damage figure uses (the base's .cp-dice-tooltip).
    Zero terms leave the visible line (RYNO's call, 2026-09-30) and stay in the hover. */
-.chat-message .cp-attack-total { cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }
+.chat-message .cp-attack-total,
+.chat-message .cp-formula-total { cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }
 .chat-message .roll-results .cp-zero-term { display: none; }
 .cp-dice-tooltip.cp-attack-tip { min-width: 200px; }
 .cp-attack-tip .cp-attack-row { display: flex; justify-content: space-between; gap: 14px; font-size: 12px; line-height: 1.35; white-space: nowrap; }

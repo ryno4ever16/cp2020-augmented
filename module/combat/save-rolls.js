@@ -562,12 +562,16 @@ export async function postStunSavePrompt(actor, token = null, { perTurn = false,
   // was built from rather than printing a threshold the reader cannot reconstruct.
   const eventClause = declaredMod < 0  ? localizeParam("StunEventPenaltyClause", { penalty: Math.abs(declaredMod) }) : "";
   const taserCount  = actor.getFlag?.("cp2020-augmented", "taserState")?.count ?? 1;
+  // The roll's own modifier (the cyberware's Save Stun + the sheet's box), carried on the button so the roll is
+  // made at the number the card quoted — see saveDieModifier.
+  const dieMod = saveDieModifier(actor);
 
   const content = await renderChatCard("stun-save-prompt.hbs", {
     actorName: actor.name,
     woundLabel: woundStateLabel(woundState),
     bt, woundClause, taserClause, eventClause, taserPenalty, taserCount, threshold,
     actorId: actor.id, tokenId, sceneId, saveMod: declaredMod,
+    dieMod, dieModLine: dieMod ? localizeParam("SaveDieModLine", { mod: _signed(dieMod) }) : "",
   });
 
   await ChatMessage.create({
@@ -595,6 +599,7 @@ export async function postDeathSavePrompt(actor, token = null, forcedMortalLevel
   const tokenId     = token?.id ?? getTokenId(actor);
   const sceneId     = token?.scene?.id ?? canvas?.scene?.id ?? "";
   const isAutoDeath = threshold < 1;              // threshold 0 = no roll possible
+  const dieMod      = saveDieModifier(actor);     // see postStunSavePrompt — the base's sheet roll serves both saves
 
   const content = await renderChatCard("death-save-prompt.hbs", {
     actorName: actor.name,
@@ -602,6 +607,7 @@ export async function postDeathSavePrompt(actor, token = null, forcedMortalLevel
     bt, mortalLevel, threshold, isAutoDeath,
     autoDeathClause: isAutoDeath ? localize("DeathSaveAutoSuffix") : "",
     actorId: actor.id, tokenId, sceneId,
+    dieMod, dieModLine: dieMod ? localizeParam("SaveDieModLine", { mod: _signed(dieMod) }) : "",
   });
 
   await ChatMessage.create({
@@ -645,7 +651,77 @@ export async function postSavePrompts(actor, token = null) {
   }
 }
 
-export async function executeStunSave({ actorId, tokenId, sceneId, saveMod = 0 }) {
+/* ───────────── the roll's own modifier, and the hover that shows the arithmetic ───────────── */
+
+/** The cyberware's Save Stun, summed by the base over the enabled Characteristic implants (actor.js
+ *  `_getCharacteristicChecksMods`) and exposed as `system._cwChecks.saveStun`. */
+export function implantSaveModifier(actor) {
+  return Number(actor?.system?._cwChecks?.saveStun || 0) || 0;
+}
+
+/**
+ * The modifier a save roll carries: the sheet's Stun/Death box plus the cyberware's Save Stun — EXACTLY the
+ * arithmetic the base's own sheet roll makes (actor.js `rollStunDeath`: `1d10 + userMod + fromImplants`), so the
+ * module's cards and the base's roll never disagree about one figure's save. Added to the 1d10 and compared
+ * against the threshold with ≤, as the base compares it. ⚠ A positive value therefore makes the save HARDER;
+ * that is the base's reading of its own field and the module mirrors it rather than ruling on it.
+ */
+export function saveDieModifier(actor) {
+  return (Number(actor?.system?.StunDeathMod || 0) || 0) + implantSaveModifier(actor);
+}
+
+const _signed = (n) => (Number(n) > 0 ? `+${Number(n)}` : String(Number(n) || 0));
+const _saveFormula = (mod) => (mod ? `1d10 ${mod > 0 ? "+" : "-"} ${Math.abs(mod)}` : "1d10");
+
+/** The modifier to roll with: the one the card carried (`dieMod`), else the figure's current one (a card from
+ *  before the field existed). Split into its two sources for the hover — the sheet's share is whatever the total
+ *  is not the cyberware's. */
+function _saveRollMods(actor, dieMod) {
+  const total = Number.isFinite(Number(dieMod)) && dieMod !== null && dieMod !== "" ? Number(dieMod) : saveDieModifier(actor);
+  const implants = implantSaveModifier(actor);
+  return { total, implants, sheet: total - implants };
+}
+
+/** The hover's data for a save result (attack-breakdown.js FORMULA_ANCHOR_CLASS): the die, the two modifier
+ *  sources where they are not zero, the total, and the verdict against the threshold. JSON for the template's
+ *  attribute. */
+function _saveBreakdownJson({ die, mods, total, threshold, success }) {
+  const rows = [{ key: "die", label: localize("SaveBreakdownDie"), value: die, die: true }];
+  if (mods.implants) rows.push({ key: "implants", label: localize("SaveBreakdownImplants"), value: mods.implants });
+  if (mods.sheet)    rows.push({ key: "sheet",    label: localize("SaveBreakdownSheet"),    value: mods.sheet });
+  return JSON.stringify({
+    rows, total,
+    vsLabel: localizeParam("SaveBreakdownVsThreshold", { threshold }),
+    verdictLabel: localize(success ? "SaveBreakdownSuccess" : "SaveBreakdownFailed"),
+  });
+}
+
+/**
+ * The sheet's Stun/Death Save button (actor-sheet.js), through the module's own cards. The base's `rollStunDeath`
+ * posted one 1d10 (+ the box + the cyberware) beside the two thresholds and wrote NO status, so a figure the
+ * module's failed save had marked `unconscious` stayed marked after a manual success (reported from the table
+ * 2026-10-29: "manual stun save doesn't negate stun status"), and the modifier's arithmetic was nowhere on the
+ * card ("rolled 11"). Rolls at once — the sheet button is a roll, not a prompt — the death save first at Mortal
+ * (p.99: both are owed, death is the urgent one), then the stun save, each on the module's result card with its
+ * hover. `boxInput` is the sheet's box as typed; the base refused a non-integer there, and so does this.
+ */
+export async function rollSheetSaves(actor, boxInput = undefined) {
+  if (!actor) return;
+  const box = String(boxInput ?? "").trim();
+  if (box !== "" && !/^-?\d+$/.test(box)) return;
+  const sheetMod = box === "" ? (Number(actor.system?.StunDeathMod || 0) || 0) : parseInt(box, 10);
+  const dieMod = sheetMod + implantSaveModifier(actor);
+  const tokenDoc = actor.token ?? actor.getActiveTokens?.(true)?.[0]?.document ?? null;
+  const tokenId = tokenDoc?.id ?? getTokenId(actor);
+  const sceneId = tokenDoc?.parent?.id ?? canvas?.scene?.id ?? "";
+  const woundState = actor.woundState?.() ?? 0;
+  if (woundState >= 4 && !actor.getFlag?.("cp2020-augmented", "stabilized")) {
+    await executeDeathSave({ actorId: actor.id, tokenId, sceneId, mortalLevel: woundState - 4, dieMod });
+  }
+  await executeStunSave({ actorId: actor.id, tokenId, sceneId, dieMod });
+}
+
+export async function executeStunSave({ actorId, tokenId, sceneId, saveMod = 0, dieMod = null }) {
   // Token-first: the card's tokenId names WHICH body took the wound — an unlinked token's save
   // reads and writes its own synthetic actor, never the shared world actor its id also matches.
   const actor = resolveActorRef({ tokenId, sceneId, actorId });
@@ -660,13 +736,18 @@ export async function executeStunSave({ actorId, tokenId, sceneId, saveMod = 0 }
   // always did. Floored at 1 by the same rule the prompt floors it with.
   const declaredMod = Math.min(0, Math.floor(Number(saveMod) || 0));
   const threshold = Math.max(1, getStunThreshold(actor) + declaredMod);
-  const roll      = await new Roll("1d10").evaluate();
+  // The roll carries the figure's own modifier — the cyberware's Save Stun and the sheet's box — the way the
+  // base's sheet roll does (saveDieModifier); the card that asked quoted it, so it is read off that card first.
+  const mods      = _saveRollMods(actor, dieMod);
+  const roll      = await new Roll(_saveFormula(mods.total)).evaluate();
+  const die       = Number(roll.dice?.[0]?.total) || 0;
   const result    = roll.total;
   const success   = result <= threshold;
   const woundLabel = woundStateLabel(actor.woundState?.() ?? 1);
 
   const content = await renderChatCard("stun-save-result.hbs", {
     actorName: actor.name, woundLabel, result, threshold, success,
+    breakdownJson: _saveBreakdownJson({ die, mods, total: result, threshold, success }),
   });
 
   await roll.toMessage({
@@ -684,7 +765,7 @@ export async function executeStunSave({ actorId, tokenId, sceneId, saveMod = 0 }
   }
 }
 
-export async function executeDeathSave({ actorId, tokenId, sceneId, mortalLevel }) {
+export async function executeDeathSave({ actorId, tokenId, sceneId, mortalLevel, dieMod = null }) {
   // Token-first (matches executeStunSave) — see resolveActorRef.
   const actor = resolveActorRef({ tokenId, sceneId, actorId });
   if (!actor) return;
@@ -711,7 +792,10 @@ export async function executeDeathSave({ actorId, tokenId, sceneId, mortalLevel 
     return;
   }
 
-  const roll    = await new Roll("1d10").evaluate();
+  // The same roll modifier the stun save carries (the base's one sheet roll serves both saves) — see executeStunSave.
+  const mods    = _saveRollMods(actor, dieMod);
+  const roll    = await new Roll(_saveFormula(mods.total)).evaluate();
+  const die     = Number(roll.dice?.[0]?.total) || 0;
   const result  = roll.total;
   // RAW: "equal to or lower than" — roll ≤ threshold to survive
   const success = result <= threshold;
@@ -722,6 +806,7 @@ export async function executeDeathSave({ actorId, tokenId, sceneId, mortalLevel 
     showStabilize: success,
     totalDamage: Number(actor.system?.damage) || 0,
     actorId, tokenId, sceneId,
+    breakdownJson: _saveBreakdownJson({ die, mods, total: result, threshold, success }),
   });
 
   await roll.toMessage({
@@ -821,13 +906,17 @@ async function _applyStatusEffect(actorId, tokenId, sceneId, statusId, restrictM
       tokenDoc = canvas?.tokens?.placeables
         ?.find(t => t.actor?.id === actorId)?.document ?? null;
     }
-    if (!tokenDoc) return;
-
+    // ⭐ THE STATUS BELONGS TO THE FIGURE, TOKEN OR NO TOKEN (2026-10-31, found by the sheet-saves keeper): this
+    // used to return when no token document was found, so a figure whose token stands on another scene than the
+    // one being viewed — or has none yet — was never marked, and (below) never un-marked. The token is needed
+    // only for the movement lock; the status is toggled on the actor the card named, token-first.
     // v13+: TokenDocument#toggleActiveEffect was removed — toggle the status on the Actor.
-    const effActor = tokenDoc.actor;
-    if (effActor?.toggleStatusEffect) {
+    const effActor = tokenDoc?.actor ?? resolveActorRef({ tokenId, sceneId, actorId });
+    if (!effActor) return;
+    if (effActor.toggleStatusEffect) {
       await effActor.toggleStatusEffect(statusId, { active: true });
     }
+    if (!tokenDoc) return;
 
     if (restrictMovement && statusId === "unconscious") {
       const currentSpeed = tokenDoc.actor?.system?.movement?.walk
@@ -865,27 +954,29 @@ async function _releaseStunMovementOverride(actorId, tokenId, sceneId) {
       tokenDoc = canvas?.tokens?.placeables
         ?.find(t => t.actor?.id === actorId)?.document ?? null;
     }
-    if (!tokenDoc) return;
-
-    const effActor = tokenDoc.actor;
+    // Token-first, actor as the fallback — the same reading as the apply side (see _applyStatusEffect): the
+    // status comes off the figure whether or not its token is on the viewed scene; only the walk speed needs
+    // the token document.
+    const effActor = tokenDoc?.actor ?? resolveActorRef({ tokenId, sceneId, actorId });
+    if (!effActor) return;
     // Only release the lock this mechanism installed — an actor that isn't unconscious has
     // nothing for the recovery path to undo.
-    const isUnconscious = effActor?.statuses?.has("unconscious") ?? false;
+    const isUnconscious = effActor.statuses?.has("unconscious") ?? false;
     if (!isUnconscious) return;
 
     // Toggle the status off via the same API the apply side used.
-    if (effActor?.toggleStatusEffect) {
+    if (effActor.toggleStatusEffect) {
       await effActor.toggleStatusEffect("unconscious", { active: false });
     }
 
     // Restore the stored walk speed onto the same token doc, then drop the flag.
-    const stored = effActor?.getFlag?.("cp2020-augmented", "preStunMovement");
-    if (stored !== undefined && stored !== null) {
+    const stored = effActor.getFlag?.("cp2020-augmented", "preStunMovement");
+    if (tokenDoc && stored !== undefined && stored !== null) {
       await tokenDoc.update({ "movement.walk": stored }).catch(() => {
         // Older versions may not support the movement update; the status toggle still lifts.
       });
     }
-    await effActor?.unsetFlag?.("cp2020-augmented", "preStunMovement");
+    await effActor.unsetFlag?.("cp2020-augmented", "preStunMovement");
   } catch (err) {
     console.warn("cp2020-augmented | Could not release stun movement override:", err);
   }
@@ -910,6 +1001,8 @@ export function registerSaveRollHandlers() {
         // every prompt that declared none and on any card written before the attribute existed —
         // `Number(undefined)` is NaN, which the reader coerces to 0.
         saveMod: Number(stunBtn.dataset.saveMod),
+        // The roll's own modifier as the card quoted it; absent on a card from before the field — read live then.
+        dieMod: stunBtn.dataset.dieMod === undefined || stunBtn.dataset.dieMod === "" ? null : Number(stunBtn.dataset.dieMod),
       });
       // One-shot: the save rolled — stamp the prompt so it cannot be re-fired (card-lock.js).
       await markCardResolved(stunBtn.closest("[data-message-id]")?.dataset?.messageId, "stunSave");
@@ -933,6 +1026,7 @@ export function registerSaveRollHandlers() {
         tokenId:     deathBtn.dataset.tokenId,
         sceneId:     deathBtn.dataset.sceneId,
         mortalLevel: Number(deathBtn.dataset.mortalLevel),
+        dieMod: deathBtn.dataset.dieMod === undefined || deathBtn.dataset.dieMod === "" ? null : Number(deathBtn.dataset.dieMod),
       });
       await markCardResolved(deathBtn.closest("[data-message-id]")?.dataset?.messageId, "deathSave");
     }

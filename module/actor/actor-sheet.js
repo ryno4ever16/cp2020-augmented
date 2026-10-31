@@ -742,7 +742,14 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
       const stunDeath = target.closest(".stun-death-save .action");
       if (stunDeath) {
         const input = root.querySelector(".roll-stun-death-modificator");
-        this.actor.rollStunDeath(input?.value);
+        // Through the module's own save cards (combat/save-rolls.js rollSheetSaves), not the base's bare Multiroll:
+        // the base posted a 1d10 beside two thresholds and wrote NO status, so a figure the module's failed save had
+        // marked `unconscious` could never be un-stunned from the sheet (reported from the table 2026-10-29,
+        // "manual stun save doesn't negate stun status"). The box rides as the roll modifier it always was, beside
+        // the cyberware's, and the result card's hover shows the arithmetic.
+        import("../combat/save-rolls.js")
+          .then(({ rollSheetSaves }) => rollSheetSaves(this.actor, input?.value))
+          .catch((err) => console.warn("cp2020-augmented | sheet save roll failed", err));
         return;
       }
 
@@ -2274,6 +2281,9 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
     const dialog = new ModifiersDialog(this.actor, {
       weapon: item,
       targetTokens,
+      // Which martial action this window is for — read by the sweep-mark prefill (martial/sweep-marks.js), which
+      // seeds nothing for a roll that is not an attack (Escape). The base dialog ignores the key.
+      action,
       modifierGroups: martialOptions(this.actor, { martialArt: this._cpBestFightingSkill(getSkillVal) }),
       onConfirm: async (fireOptions) => {
         // The Jump Kick's to-hit penalty is AUTOMATIC and priced with the maneuver, not offered as a
@@ -2281,9 +2291,6 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
         // own additional-modifier term, which is the only seam a module has into the base's martial
         // attack roll. Item-blind and FNFF2-gated, the way upstream ships it — a real boot is still
         // a jump kick. (⚠ 1.2-COMPAT: a base system that prices the maneuver itself would double
-      // Which martial action this window is for — read by the sweep-mark prefill (martial/sweep-marks.js), which
-      // seeds nothing for a roll that is not an attack (Escape). The base dialog ignores the key.
-      action,
         // this; drop this fold at that handoff.)
         const jumpKick = isFnff2Enabled() && action === martialActions.jumpKick;
         // The parts the module folded into Extra Modifiers, by name, for the card's breakdown

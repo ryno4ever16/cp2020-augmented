@@ -33,6 +33,12 @@ import { onChatCardRender } from "../chat-render-compat.js";
 import { fireModes } from "../lookups.js";
 
 export const ATTACK_ANCHOR_CLASS = "cp-attack-total";
+/** The same hover on ANY module card's derived figure (user request 2026-10-30: "any card that uses a derived
+ *  formula having a hover to see the math like attacks do"). A template writes the total as
+ *  `<a class="cp-formula-total" data-cp-breakdown="{{json}}">` with `{ rows, total, vsLabel?, verdictLabel? }`
+ *  (rows as below; the two labels pre-localised) and the render pass binds the identical tooltip. First
+ *  instance: the stun and death save results (combat/save-rolls.js). */
+export const FORMULA_ANCHOR_CLASS = "cp-formula-total";
 export const ATTACK_DATA_ATTR = "data-cp-breakdown";
 export const ZERO_TERM_CLASS = "cp-zero-term";
 const TIP_CLASS = "cp-attack-tip";
@@ -309,7 +315,15 @@ function buildTip(data) {
   const tv = document.createElement("span"); tv.textContent = fmt(data.total, false);
   tot.append(tl, tv);
   rowsEl.append(tot);
-  if (data.toHit !== null && data.toHit !== undefined) {
+  if (data.vsLabel) {
+    // A derived figure of some other kind (a save against its threshold): the card supplies both labels.
+    const dc = document.createElement("div");
+    dc.className = "cp-attack-row cp-attack-row-dc";
+    const dl = document.createElement("span"); dl.textContent = String(data.vsLabel);
+    const dv = document.createElement("span"); dv.textContent = data.verdictLabel == null ? "" : String(data.verdictLabel);
+    dc.append(dl, dv);
+    rowsEl.append(dc);
+  } else if (data.toHit !== null && data.toHit !== undefined) {
     const dc = document.createElement("div");
     dc.className = "cp-attack-row cp-attack-row-dc";
     const dl = document.createElement("span"); dl.textContent = localizeParam("AttackBreakdownVsToHit", { dc: data.toHit });
@@ -365,7 +379,7 @@ export function hideZeroTerms(resultsEl) {
 function _renderAttackBreakdown(_message, html) {
   const root = html instanceof HTMLElement ? html : (html?.[0] ?? null);
   if (!root?.querySelectorAll) return;
-  for (const a of root.querySelectorAll(`a.${ATTACK_ANCHOR_CLASS}[${ATTACK_DATA_ATTR}]`)) {
+  for (const a of root.querySelectorAll(`a.${ATTACK_ANCHOR_CLASS}[${ATTACK_DATA_ATTR}], a.${FORMULA_ANCHOR_CLASS}[${ATTACK_DATA_ATTR}]`)) {
     if (a.dataset.cpBound === "1") continue;
     a.dataset.cpBound = "1";
     let data = null;

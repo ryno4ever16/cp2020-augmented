@@ -5,6 +5,8 @@
     rolled       success/fail of the 1d10, posted as roll.toMessage() content; on a
                  successful save the stabilize block offers an Attempt Stabilization
                  button (cp-stabilize-roll, data-* kept verbatim for the click handler).
+  The roll total is the formula anchor (combat/attack-breakdown.js FORMULA_ANCHOR_CLASS):
+  hovering it shows the die, the modifier sources and the verdict (`breakdownJson`).
   i18n via CPLocal; triple-stash on values that carry markup.
 --}}
 <div class="cyberpunk save-result death-save-result">
@@ -12,7 +14,7 @@
   {{#if isAutoDeath}}
   <div>{{{CPLocal "DeathSaveAutoResult" name=actorName}}}</div>
   {{else}}
-  <div>{{{CPLocal "DeathSaveResultDetail" mortal=mortalLevel result=result threshold=threshold}}}</div>
+  <div>{{CPLocal "Mortal" mortality=mortalLevel}} | {{CPLocal "SaveResultRollLabel"}} <b><a class="cp-formula-total" title="{{CPLocal "FormulaHoverHint"}}" data-cp-breakdown="{{breakdownJson}}">{{result}}</a></b> {{{CPLocal "SaveResultVsThreshold" threshold=threshold}}}</div>
   <div class="result-line">
     {{#if success}}{{{CPLocal "DeathSaveResultWin" name=actorName result=result threshold=threshold}}}{{else}}{{{CPLocal "DeathSaveResultLose" name=actorName result=result threshold=threshold}}}{{/if}}
   </div>

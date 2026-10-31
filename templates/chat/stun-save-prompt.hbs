@@ -1,20 +1,22 @@
 {{!--
   Stun / Shock Save prompt card (CP2020 p.99). Rendered via renderTemplate from
   postStunSavePrompt() in module/combat/save-rolls.js. The cp-stun-save-roll button
-  + its data-* attrs are kept verbatim so the existing global click handler fires.
-  i18n via CPLocal (matches explosion-confirm.hbs / suppressive.hbs); conditional
-  penalty clauses are pre-assembled in JS via localizeParam and passed in as params
-  (the GasCloudTurnBody / GasCloudPenaltyClause pattern). Triple-stash on values that
-  carry <b>.
+  + its data-* attrs are kept verbatim so the existing global click handler fires;
+  data-die-mod carries the roll's own modifier (the cyberware's Save Stun + the sheet's
+  Stun/Death box) so the roll is made at the number the card quoted. i18n via CPLocal
+  (matches explosion-confirm.hbs / suppressive.hbs); conditional penalty clauses are
+  pre-assembled in JS via localizeParam and passed in as params (the GasCloudTurnBody /
+  GasCloudPenaltyClause pattern). Triple-stash on values that carry <b>.
 --}}
 <div class="cyberpunk save-prompt stun-save-prompt">
   <h3>{{CPLocal "StunSaveTitle" name=actorName}}</h3>
   <div class="save-info">
     <span>{{{CPLocal "SaveWoundLine" wound=woundLabel}}}</span><br>
     <span>{{{CPLocal "StunSaveFormula" bt=bt wound=woundClause taser=taserClause event=eventClause threshold=threshold}}}</span>{{#if taserPenalty}}<br><span class="taser-warning">{{{CPLocal "StunSaveTaserWarn" count=taserCount penalty=taserPenalty}}}</span>{{/if}}<br>
+    {{#if dieModLine}}<span>{{{dieModLine}}}</span><br>{{/if}}
     <span>{{{CPLocal "StunSaveNeed" threshold=threshold}}}</span>
   </div>
   <div class="save-buttons">
-    <button class="cp-stun-save-roll" data-actor-id="{{actorId}}" data-token-id="{{tokenId}}" data-scene-id="{{sceneId}}" data-save-mod="{{saveMod}}">{{CPLocal "StunSaveRollBtn" threshold=threshold}}</button>
+    <button class="cp-stun-save-roll" data-actor-id="{{actorId}}" data-token-id="{{tokenId}}" data-scene-id="{{sceneId}}" data-save-mod="{{saveMod}}" data-die-mod="{{dieMod}}">{{CPLocal "StunSaveRollBtn" threshold=threshold}}</button>
   </div>
 </div>
