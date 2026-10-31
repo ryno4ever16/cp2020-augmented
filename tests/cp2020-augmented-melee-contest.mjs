@@ -421,6 +421,102 @@ const r = await gm.evaluate(async () => {
     await untarget();
   }
 
+  // ── §6 the card lock's ↺ re-opens the CONTEST (user report 2026-10-29: "undo button doesn't work, claims
+  //    defense already resolved") — the standing verdict is withdrawn, its marks taken back, the buttons work again
+  {
+    await closeWindows(); await untarget(); await target(defTok, true);
+    await defender.unsetFlag(SCOPE, "heldBy").catch(() => {});
+    await swing(fists, { action: "Hold", martialArt: "Brawling", extraMod: 40 }, [defTok]);
+    card = await waitFor(() => freshContest(), 6000);
+    const rh = card ? await rollWindowDefault(card) : { opened: false };
+    const held = await waitFor(() => defender.getFlag(SCOPE, "heldBy") === attacker.id, 6000);
+    add("§6 harness: the hold landed (verdict hit, mark written, card stamped)", rh.result?.verdict === "hit" && held === true && card?.getFlag(SCOPE, "meleeContest")?.resolved === true, JSON.stringify({ v: rh.result?.verdict, held, resolved: card?.getFlag(SCOPE, "meleeContest")?.resolved }));
+    const firstResult = rh.result ? game.messages.contents.find(m => m.getFlag(SCOPE, "meleeResult")?.contestMessageId === card?.id) : null;
+    // the refusal that was reported: a re-armed contest control still said "already resolved" — here, before ↺
+    const warns = []; const ow = ui.notifications.warn.bind(ui.notifications); ui.notifications.warn = (m, ...a) => { warns.push(String(m)); return ow(m, ...a); };
+    let rearm = null;
+    try {
+      rearm = await waitFor(() => document.querySelector(`[data-message-id="${card?.id}"] .cp-card-rearm`), 6000);
+      add("§6 the GM's ↺ control is on the stamped contest card", !!rearm, !!rearm);
+      const reopenBefore = game.messages.contents.filter(m => /open again/.test(m.content ?? "")).length;
+      rearm?.click();
+      const reopened = await waitFor(() => card?.getFlag(SCOPE, "meleeContest")?.resolved === false && !card?.getFlag(SCOPE, "cardResolved"), 8000);
+      add("§6 ↺: the contest's own resolved state is reset with the stamp", reopened === true, JSON.stringify({ f: card?.getFlag(SCOPE, "meleeContest")?.resolved, stamp: card?.getFlag(SCOPE, "cardResolved") }));
+      const unheld = await waitFor(() => defender.getFlag(SCOPE, "heldBy") === undefined, 6000);
+      add("§6 ↺: the withdrawn verdict's hold is taken back", unheld === true, JSON.stringify(defender.getFlag(SCOPE, "heldBy")));
+      const withdrawn = await waitFor(() => firstResult?.getFlag(SCOPE, "meleeResult")?.withdrawn === true && /cp-card-withdrawn/.test(firstResult?.content ?? ""), 6000);
+      add("§6 ↺: the standing result card is re-rendered withdrawn (flag + struck-through class)", withdrawn === true, JSON.stringify({ w: firstResult?.getFlag(SCOPE, "meleeResult")?.withdrawn, cls: /cp-card-withdrawn/.test(firstResult?.content ?? "") }));
+      await sleep(500);
+      add("§6 ↺: one re-open card is posted", game.messages.contents.filter(m => /open again/.test(m.content ?? "")).length === reopenBefore + 1, game.messages.contents.filter(m => /open again/.test(m.content ?? "")).length - reopenBefore);
+      // the re-armed Miss control now WORKS: a fresh result, no refusal, the consequence runs on the new verdict only
+      const missBtn = await waitFor(() => document.querySelector(`[data-message-id="${card?.id}"] .cp-melee-defense-force[data-verdict="miss"]:not([disabled])`), 6000);
+      const resultsBefore = game.messages.contents.filter(m => m.getFlag(SCOPE, "meleeResult")?.contestMessageId === card?.id).length;
+      missBtn?.click();
+      const second = await waitFor(() => game.messages.contents.filter(m => m.getFlag(SCOPE, "meleeResult")?.contestMessageId === card?.id).length === resultsBefore + 1 ? game.messages.contents.filter(m => m.getFlag(SCOPE, "meleeResult")?.contestMessageId === card?.id).pop() : null, 8000);
+      await sleep(600);
+      add("§6 after ↺: the forced Miss posts a fresh result with no 'already resolved' refusal", !!missBtn && second?.getFlag(SCOPE, "meleeResult")?.verdict === "miss" && second?.getFlag(SCOPE, "meleeResult")?.forced === true && !warns.some(w => /already been resolved/.test(w)), JSON.stringify({ btn: !!missBtn, v: second?.getFlag(SCOPE, "meleeResult")?.verdict, warns }));
+      add("§6 after ↺: the new verdict stands (card resolved again, no hold re-applied on a miss)", card?.getFlag(SCOPE, "meleeContest")?.resolved === true && defender.getFlag(SCOPE, "heldBy") === undefined, JSON.stringify({ r: card?.getFlag(SCOPE, "meleeContest")?.resolved, held: defender.getFlag(SCOPE, "heldBy") }));
+    } finally { ui.notifications.warn = ow; }
+    await closeWindows();
+  }
+
+  // ── §7 reveal, not re-roll (user ruling 2026-10-30): the swing card withholds the damage tally, a HIT reveals
+  //    the base's dice on their own card after the verdict, a miss reveals nothing, several targets keep the tally,
+  //    and a fumble's block sits directly under the attack line
+  {
+    await closeWindows(); await untarget(); await target(defTok, true);
+    // The base's own card: it carries the roll and no module flag (the result card has both a roll and a flag; the
+    // base posts with no speaker actor, so the attacker's id is not on it).
+    const swingCardOf = (since) => game.messages.contents.slice(since).find(m => (m.rolls?.length ?? 0) > 0 && !Object.keys(m.flags?.[SCOPE] ?? {}).length) ?? null;
+    const revealsFor = (c) => game.messages.contents.filter(m => m.getFlag(SCOPE, "meleeHitReveal")?.contestMessageId === c?.id);
+    // a hit
+    const since1 = await swing(fists, { action: "Strike", martialArt: "Brawling", extraMod: 40 }, [defTok]);
+    card = await waitFor(() => freshContest(), 6000);
+    const sw1 = await waitFor(() => swingCardOf(since1), 6000);
+    add("§7 swing card: the damage tally is withheld and the note says why", !!sw1 && !/damage-tally/.test(sw1.content) && /cp-damage-withheld/.test(sw1.content), JSON.stringify({ tally: /damage-tally/.test(sw1?.content ?? ""), note: /cp-damage-withheld/.test(sw1?.content ?? "") }));
+    add("§7 swing card: the attack line is still there", !!sw1 && /roll-results/.test(sw1.content), /roll-results/.test(sw1?.content ?? ""));
+    const r1 = card ? await rollWindowDefault(card) : { opened: false };
+    const reveal = await waitFor(() => revealsFor(card)[0], 8000);
+    const win = await waitFor(() => windows()[0], 8000);
+    const revealKeys = Object.keys(reveal?.getFlag(SCOPE, "meleeHitReveal")?.areaDamages ?? {});
+    add("§7 hit: a reveal card posts with the location(s) and damage the payload carried", r1.result?.verdict === "hit" && !!reveal && revealKeys.length > 0 && /damage-tally/.test(reveal?.content ?? ""), JSON.stringify({ v: r1.result?.verdict, keys: revealKeys, tally: /damage-tally/.test(reveal?.content ?? "") }));
+    add("§7 hit: the reveal names the same location the apply window gets, and comes before it", !!win && JSON.stringify(Object.keys(win.payload?.areaDamages ?? {})) === JSON.stringify(revealKeys) && (reveal?.timestamp ?? 0) >= (r1.result?.timestamp ?? 0), JSON.stringify({ win: Object.keys(win?.payload?.areaDamages ?? {}), reveal: revealKeys }));
+    await closeWindows();
+    // a miss
+    const since2 = await swing(fists, { action: "Strike", martialArt: "Brawling", extraMod: -40 }, [defTok]);
+    card = await waitFor(() => freshContest(), 6000);
+    const r2 = card ? await rollWindowDefault(card) : { opened: false };
+    await sleep(900);
+    add("§7 miss (negative): no reveal card, no window", r2.result?.verdict === "miss" && revealsFor(card).length === 0 && windows().length === 0, JSON.stringify({ v: r2.result?.verdict, reveals: revealsFor(card).length, w: windows().length }));
+    void since2;
+    // several targets: no contest, the tally stays on the card
+    await untarget();
+    const since3 = await swing(fists, { action: "Strike", martialArt: "Brawling", extraMod: 40 }, [defTok, atkTok]);
+    const sw3 = await waitFor(() => swingCardOf(since3), 6000);
+    await waitFor(() => windows().length > 0, 8000);
+    add("§7 several targets (negative): the swing card keeps its damage tally", !!sw3 && /damage-tally/.test(sw3.content) && !/cp-damage-withheld/.test(sw3.content), JSON.stringify({ tally: /damage-tally/.test(sw3?.content ?? ""), note: /cp-damage-withheld/.test(sw3?.content ?? "") }));
+    await closeWindows();
+    // a fumble: the block directly under the attack line (table on, first die pinned through the base's own
+    // `attackRoll`) — the BLADE's swing, because the base's melee resolver calls `attackRoll` while its martial
+    // resolver builds the roll inline (item.js __martialBonk) and a pin there never lands
+    await target(defTok, true);
+    await game.settings.set("cyberpunk2020", "fumbleTableEnabled", true);
+    const proto = Object.getPrototypeOf(blade); const origAttackRoll = proto.attackRoll;
+    proto.attackRoll = async function (...a) { const rr = await origAttackRoll.apply(this, a); return new Roll(rr.formula, rr.data).evaluate({ minimize: true }); };
+    let sw4 = null;
+    try {
+      const since4 = await swing(blade, { extraMod: 0 }, [defTok]);
+      sw4 = await waitFor(() => swingCardOf(since4), 6000);
+      await sleep(600);
+    } finally { proto.attackRoll = origAttackRoll; await game.settings.set("cyberpunk2020", "fumbleTableEnabled", false); }
+    const t = document.createElement("template"); t.innerHTML = sw4?.content ?? "";
+    const block = t.content.querySelector(".fumble-block");
+    const hr = block?.previousElementSibling; const above = hr?.previousElementSibling;
+    add("§7 fumble: the fumble block (with its rule) sits directly under the attack line, above the tally position", !!block && hr?.tagName === "HR" && !!above?.classList?.contains("field-list") && !!above?.querySelector?.(".roll-results"), JSON.stringify({ block: !!block, prev: hr?.tagName, above: above?.className }));
+    add("§7 fumble: the contest resolved itself as a miss and revealed nothing", (freshContest(() => true, { resolvedToo: true })?.getFlag(SCOPE, "meleeContest")?.fumble === true) && revealsFor(freshContest(() => true, { resolvedToo: true })).length === 0, JSON.stringify({ f: freshContest(() => true, { resolvedToo: true })?.getFlag(SCOPE, "meleeContest")?.fumble }));
+    await closeWindows();
+  }
+
   out.ids = { attacker: attacker.id, defender: defender.id, defTok: defTok.id, atkTok: atkTok.id, combat: combat.id, fumbleTableWas: out.notes.fumbleTableWas };
   return out;
 });

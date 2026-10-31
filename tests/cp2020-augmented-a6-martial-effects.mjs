@@ -400,11 +400,19 @@ try {
       /** The id the TEMPLATE stamps on every panel row: the actor's first martial-arts weapon. */
       const stampedId = () => actor.items.find(i => i.type === "weapon" && i.system?.attackType === "Martial")?.id ?? "";
 
+      /** The damage formula is read off the SEAM PAYLOAD the swing emits (areaDamages[loc][i].damageHtml — the
+       *  base's own inline roll anchor), not off the swing card: since 2026-10-30 a contested melee swing's card
+       *  withholds its damage tally until the verdict (melee-contest.js, user ruling "reveal"). The card's content
+       *  is still searched first, so a card that keeps its tally answers exactly as before. */
+      const fired = [];
+      Hooks.on("cyberpunk2020.weaponFired", (p) => fired.push(p));
+      const damageSrc = (card, sinceN) => (card?.content ?? "") + fired.slice(sinceN).flatMap(p => Object.values(p?.areaDamages ?? {}).flat()).map(h => h?.damageHtml ?? "").join("");
       /** Drive the dialog the panel row opens, submit it, and read the damage formula the base
        *  built off whatever item was resolved. `head` is the formula's leading term — the item's
        *  own damage, before the strength / martial bonuses the base appends. */
       const rollFor = async (action, itemId) => {
         const before = new Set(game.messages.map(m => m.id));
+        const sinceN = fired.length;
         sheet._cpOpenMartialActionDialog({ dataset: { action, itemId: itemId ?? stampedId() } });
         await sleep(1300);
         const dlg = [...foundry.applications.instances.values()].find(a => a.element?.querySelector?.(".weapon-modifiers"));
@@ -415,7 +423,7 @@ try {
         await sleep(300);
         try { await dlg?.close?.(); } catch (e) { /* already closed */ }
         if (card) cards.push(card.id);
-        const m = /<a class="[^"]*\bdamage\b[^"]*"\s+data-roll="([^"]+)"/.exec(card?.content ?? "");
+        const m = /<a class="[^"]*\bdamage\b[^"]*"\s+data-roll="([^"]+)"/.exec(damageSrc(card, sinceN));
         let formula = null;
         if (m) { try { formula = JSON.parse(decodeURIComponent(m[1]))?.formula ?? null; } catch (e) { formula = null; } }
         return { opened: !!dlg, hasDamage: !!m, formula, head: formula ? norm(formula).split("+")[0] : null };
@@ -564,6 +572,7 @@ try {
         !!strikeRow && !!kickRow && strikeRow.dataset.itemId === kickRow.dataset.itemId && !!strikeRow.dataset.itemId,
         `${strikeRow?.dataset?.itemId} / ${kickRow?.dataset?.itemId}`);
       const beforeClick = new Set(game.messages.map(m => m.id));
+      const sinceClick = fired.length;
       strikeRow?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
       await sleep(1300);
       const dlg = [...foundry.applications.instances.values()].find(a => a.element?.querySelector?.(".weapon-modifiers"));
@@ -574,7 +583,7 @@ try {
       await sleep(300);
       try { await dlg?.close?.(); } catch (e) { /* already closed */ }
       if (clickCard) cards.push(clickCard.id);
-      const cm = /<a class="[^"]*\bdamage\b[^"]*"\s+data-roll="([^"]+)"/.exec(clickCard?.content ?? "");
+      const cm = /<a class="[^"]*\bdamage\b[^"]*"\s+data-roll="([^"]+)"/.exec(damageSrc(clickCard, sinceClick));
       let clickHead = null;
       if (cm) { try { clickHead = norm(JSON.parse(decodeURIComponent(cm[1]))?.formula).split("+")[0]; } catch (e) { clickHead = null; } }
       ok("a real click on the Strike row rolls the Strike item's damage, not the stamped one",
@@ -689,10 +698,16 @@ try {
         if (ids.length) await actor.deleteEmbeddedDocuments("Item", ids);
         await sleep(200);
       };
+      // The damage formula comes off the seam payload (see the same tap in the resolution block above): a
+      // contested melee swing's card withholds its tally since 2026-10-30.
+      const fired = [];
+      Hooks.on("cyberpunk2020.weaponFired", (p) => fired.push(p));
+      const damageSrc = (card, sinceN) => (card?.content ?? "") + fired.slice(sinceN).flatMap(p => Object.values(p?.areaDamages ?? {}).flat()).map(h => h?.damageHtml ?? "").join("");
       /** Drive the panel row's dialog empty-handed and read BOTH rolls the base built: the damage
-       *  formula off the card's inline damage roll, and the attack formula off the card's own roll. */
+       *  formula off the payload's inline damage roll, and the attack formula off the card's own roll. */
       const rollFor = async (action, itemId = "") => {
         const before = new Set(game.messages.map(m => m.id));
+        const sinceN = fired.length;
         sheet._cpOpenMartialActionDialog({ dataset: { action, itemId } });
         await sleep(1300);
         const dlg = [...foundry.applications.instances.values()].find(a => a.element?.querySelector?.(".weapon-modifiers"));
@@ -703,7 +718,7 @@ try {
         await sleep(300);
         try { await dlg?.close?.(); } catch (e) { /* already closed */ }
         if (card) cards.push(card.id);
-        const m = /<a class="[^"]*\bdamage\b[^"]*"\s+data-roll="([^"]+)"/.exec(card?.content ?? "");
+        const m = /<a class="[^"]*\bdamage\b[^"]*"\s+data-roll="([^"]+)"/.exec(damageSrc(card, sinceN));
         let dmg = null;
         if (m) { try { dmg = norm(JSON.parse(decodeURIComponent(m[1]))?.formula); } catch (e) { dmg = null; } }
         return { hasDamage: !!m, dmg, attack: norm(card?.rolls?.[0]?.formula ?? "") };

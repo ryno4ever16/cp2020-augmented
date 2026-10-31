@@ -1,12 +1,14 @@
 {{!--
-  Melee contest RESULT card. Rendered from _postResult() in module/martial/melee-contest.js: the defender's
+  Melee contest RESULT card. Rendered from _resultCardContent() in module/martial/melee-contest.js: the defender's
   breakdown (empty when the GM ruled without a roll, or the card resolved itself) and the verdict line. The
   opposed roll rides the message's rolls[]. The presenting client reacts to this card's flag.
+  `withdrawn` = the GM re-opened the contest (reopenContest): the card is re-rendered struck through, with a note.
 --}}
-<div class="cyberpunk save-prompt melee-defense-result {{#if hit}}cp-verdict-hit{{else}}cp-verdict-miss{{/if}}">
+<div class="cyberpunk save-prompt melee-defense-result {{#if hit}}cp-verdict-hit{{else}}cp-verdict-miss{{/if}}{{#if withdrawn}} cp-card-withdrawn{{/if}}">
   <h3>{{title}}</h3>
   <div class="save-info">
     {{#if breakdown}}<span>{{{breakdown}}}</span><br>{{/if}}
     <span class="{{#if hit}}result-fail{{else}}result-success{{/if}}">{{{verdict}}}</span>
+    {{#if withdrawn}}<br><span class="result-note cp-withdrawn-note">{{CPLocal "MeleeResultWithdrawn"}}</span>{{/if}}
   </div>
 </div>

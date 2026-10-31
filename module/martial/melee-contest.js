@@ -21,24 +21,29 @@
  * would have opened the apply window had there been no contest (the client that swung, else the primary
  * GM session) — so a player's roll on their own client still opens the window where PATH A would have.
  *
- * WHAT STAYS WHERE IT WAS. Damage and location are the base's dice, rolled before the contest and shown on
- * the attack card (the user's call: card shape B); the verdict only decides whether they are applied. The
- * multi-action counter never sees a defense roll (the opposed roll is free, p.111/p.98). Ranged attacks are
- * untouched. A defender carrying the `unconscious` status cannot defend (p.104 "out of combat") and the
- * card resolves itself as a hit; a fumbled attack resolves itself as a miss; the GM can override either.
+ * WHOSE DICE. Damage and location are the base's dice, rolled with the attack — but WITHHELD from the swing card
+ * (user ruling 2026-10-30, "reveal"): the table used to read a damage figure and a hit location before the contest
+ * had decided the hit. The swing card now shows the attack roll (and a fumble); the pre-rolled values ride the
+ * payload and come out on a card of their own when the verdict is a hit (_postHitReveal), after the parry redirect
+ * and the gone-limb re-roll — reveal, not re-roll, so the dice are the base's own. A miss or a fumble reveals
+ * nothing. The multi-action counter never sees a defense roll (the opposed roll is free, p.111/p.98). Ranged
+ * attacks are untouched. A defender carrying the `unconscious` status cannot defend (p.104 "out of combat") and the
+ * card resolves itself as a hit; a fumbled attack resolves itself as a miss; the GM can override either, and can
+ * re-open a resolved contest from the card lock's ↺ (reopenContest).
  *
  * Stands down with the rest of the combat layer when the host provides combat automation (Tilt's 1.2 has
  * its own `resolveDefense`): wired under `doCombat` in cp2020-augmented.js.
  */
-import { localize, localizeParam, firingActorOf, resolveActorRef } from "../utils.js";
+import { localize, localizeParam, firingActorOf, resolveActorRef, rerollGoneLimbAreaDamages } from "../utils.js";
 import { renderChatCard, postSavePromptCard } from "../compat.js";
+import { withholdDamageTally } from "../combat/fire-card-shape.js";
 import { onGlobalClick } from "../popout-compat.js";
 import { markCardResolved } from "../card-lock.js";
 import { isPrimaryGMSession } from "../gm-session-primary.js";
 import { martialActions, getMartialActionBonus } from "../lookups.js";
 import {
   getSkillVal, skillItemFor, trainedMartials, getMartialArtSkill, martialBonusesFor,
-  applyOrRelayMartialEffect, CONTESTED_MARTIAL_ACTIONS,
+  applyOrRelayMartialEffect, revertMartialEffect, CONTESTED_MARTIAL_ACTIONS,
 } from "./martial.js";
 import { applyResolvedMeleeHit } from "../combat/damage-hooks.js";
 
@@ -46,6 +51,7 @@ const SCOPE = "cp2020-augmented";
 const CONTEST_FLAG = "meleeContest";
 const RESULT_FLAG = "meleeResult";
 const BREAK_FLAG = "parryBreakSave";
+const REVEAL_FLAG = "meleeHitReveal";
 const VEHICLE_TYPE = `${SCOPE}.vehicle`;
 
 /** The base's two melee resolvers (seam-shim.js FIRE_METHODS). */
@@ -292,10 +298,10 @@ function _reportDefenseSkill(defender, option, total) {
  * The result card: both totals, the breakdown, the verdict. Created by whoever rolled (or the GM who ruled);
  * the presenting client reacts to it (see registerMeleeContest) and runs the consequence.
  */
-async function _postResult(contestMessage, { verdict, defense = null, roll = null, forced = false, auto = false, defender = null }) {
-  const f = _flagOf(contestMessage);
-  if (!f) return null;
-  const def = defender ?? _resolveActor(f.defenderTokenId, f.defenderActorId, f.defenderSceneId);
+/** The result card's content, from the contest flag and the result's own fields. `withdrawn` re-renders a
+ *  verdict the GM re-opened (reopenContest) struck through, so the log never shows a HIT and a later MISS for one
+ *  swing as if both stood. */
+async function _resultCardContent(f, { verdict, defense = null, forced = false, auto = false, def = null, withdrawn = false }) {
   const names = { attacker: f.attackerName, target: def?.name ?? "", move: f.moveLabel, attack: f.attackTotal ?? "?" };
   let breakdown = "";
   if (defense) {
@@ -308,12 +314,20 @@ async function _postResult(contestMessage, { verdict, defense = null, roll = nul
   const clause = forced ? localize("MeleeDefenseForcedClause")
     : auto && f.cannotDefend ? localizeParam("MeleeDefenseAutoHitClause", names)
     : auto && f.fumble ? localize("MeleeDefenseFumbleClause") : "";
-  const content = await renderChatCard("melee-defense-result.hbs", {
+  return renderChatCard("melee-defense-result.hbs", {
     title: localizeParam("MeleeDefenseResultTitle", names),
     breakdown,
     verdict: localizeParam(verdict === "hit" ? "MeleeDefenseVerdictHit" : "MeleeDefenseVerdictMiss", names) + clause,
     hit: verdict === "hit",
+    withdrawn,
   });
+}
+
+async function _postResult(contestMessage, { verdict, defense = null, roll = null, forced = false, auto = false, defender = null }) {
+  const f = _flagOf(contestMessage);
+  if (!f) return null;
+  const def = defender ?? _resolveActor(f.defenderTokenId, f.defenderActorId, f.defenderSceneId);
+  const content = await _resultCardContent(f, { verdict, defense, forced, auto, def });
   const result = {
     contestMessageId: contestMessage.id, verdict, forced, auto, defense, attackTotal: f.attackTotal,
     defenseTotal: defense?.total ?? null, skillLabel: defense?.skillLabel ?? "", presenterUserId: f.presenterUserId,
@@ -366,7 +380,77 @@ async function _runConsequence(result) {
   if (red.breakSave) { await _postBreakSave(defender, red.weaponName); return; }
   payload.areaDamages = red.areaDamages;
   if (!payload.areaDamages || !Object.keys(payload.areaDamages).length) return;
+  // The verdict is in: the withheld location and damage come off the payload and onto a card of their own, before
+  // the window — after the same gone-limb re-roll the apply road makes, so the card names the location the window
+  // gets (user ruling 2026-10-30: reveal the base's dice, do not roll again).
+  payload.areaDamages = await rerollGoneLimbAreaDamages(defender, payload.areaDamages);
+  await _postHitReveal(f, contest, payload, defender, { parried: !!(parry && typeof parry === "object") });
   await applyResolvedMeleeHit(payload, defender);
+}
+
+/** The reveal card: the pre-rolled location(s) and damage of a swing the contest ruled a hit, in the base's own
+ *  tally markup (and with its inline roll anchors, where the card carried them). */
+async function _postHitReveal(f, contest, payload, defender, { parried = false } = {}) {
+  const rows = Object.entries(payload?.areaDamages ?? {}).map(([area, hits]) => ({
+    location: game.i18n.has(`CYBERPUNK.${area}`) ? localize(area) : area,
+    damages: (Array.isArray(hits) ? hits : []).map(h => ({ html: h?.damageHtml || null, value: Number(h?.damage) || 0 })),
+  })).filter(r => r.damages.length);
+  if (!rows.length) return null;
+  const names = { attacker: f.attackerName, target: defender.name, move: f.moveLabel };
+  const content = await renderChatCard("melee-hit-reveal.hbs", {
+    title: localizeParam("MeleeHitRevealTitle", names),
+    parried: parried ? localizeParam("MeleeHitRevealParried", names) : "",
+    rows,
+  });
+  return ChatMessage.create({
+    content, speaker: ChatMessage.getSpeaker({ actor: defender }),
+    flags: { [SCOPE]: { [REVEAL_FLAG]: { contestMessageId: contest?.id ?? null, areaDamages: payload.areaDamages } } },
+  });
+}
+
+/**
+ * ↺ ON A RESOLVED CONTEST (reported from the table 2026-10-29: "undo button doesn't work, claims defense already
+ * resolved"). The card lock's re-arm (card-lock.js) cleared the STAMP and the buttons came back, but this flag's own
+ * `resolved` kept refusing them — the window and the forced verdicts both read it — so the GM saw live buttons that
+ * only warned. Re-opening is three things, all on the GM's client (the ↺ control is the GM's):
+ *   1. the verdict that stood is WITHDRAWN: its result card re-renders struck through (the flag records it), so the
+ *      log does not keep a HIT and a later MISS for one swing as if both held;
+ *   2. the marks that verdict wrote are taken back where they can be told apart — a hold / grapple that still names
+ *      this attacker, a choke, the knockdown and the sweep marks (martial.js revertMartialEffect). Damage that was
+ *      APPLIED is not touched here: the receipt card carries its own Undo, and the GM is told so;
+ *   3. the contest flag is reset, so [Choose defense] / [Hit] / [Miss] run again and the new result card's
+ *      consequence runs again (`consequenceDone` is what guards it against running twice).
+ * Returns true when it re-opened something; false for a card that is not a resolved contest.
+ */
+export async function reopenContest(message) {
+  const f = _flagOf(message);
+  if (!f || !game.user?.isGM) return false;
+  if (!f.resolved && !f.consequenceDone) return false;
+  const standing = game.messages.contents.filter(m => {
+    const r = m.getFlag?.(SCOPE, RESULT_FLAG);
+    return r?.contestMessageId === message.id && !r.withdrawn;
+  });
+  const last = standing.at(-1) ?? null;
+  const lastResult = last?.getFlag(SCOPE, RESULT_FLAG) ?? null;
+  const defender = _resolveActor(f.defenderTokenId, f.defenderActorId, f.defenderSceneId);
+  const attacker = resolveActorRef({ tokenId: f.payload?.attackerTokenId ?? null, sceneId: f.defenderSceneId ?? null, actorId: f.attackerActorId ?? null });
+  let reverted = [];
+  if (lastResult?.verdict === "hit" && f.action && defender) {
+    try { reverted = await revertMartialEffect(f.action, defender, attacker); }
+    catch (err) { console.warn(`${SCOPE} | contest re-open: effect revert failed`, err); }
+  }
+  if (last && lastResult) {
+    const content = await _resultCardContent(f, { ...lastResult, def: defender, withdrawn: true });
+    await last.update({ content, [`flags.${SCOPE}.${RESULT_FLAG}`]: { ...lastResult, withdrawn: true } }).catch(() => {});
+  }
+  await message.setFlag(SCOPE, CONTEST_FLAG, { ...f, resolved: false, consequenceDone: false });
+  const names = { attacker: f.attackerName, target: defender?.name ?? "", move: f.moveLabel };
+  await postSavePromptCard({
+    body: localizeParam("MeleeContestReopenedBody", { ...names, revertedClause: reverted.length ? localizeParam("MeleeContestReopenedRevertedClause", names) : "" }),
+    speaker: ChatMessage.getSpeaker({ actor: defender ?? undefined }),
+  });
+  if (lastResult?.verdict === "hit") ui.notifications?.info(localize("MeleeContestReopenedReceiptNote"));
+  return true;
 }
 
 /** The blade's break save (p.112): 1D10, 9 or lower holds. The defender takes nothing either way. */
@@ -410,5 +494,25 @@ export function registerMeleeContest() {
     try { await _runConsequence(result); } catch (err) {
       console.warn(`${SCOPE} | melee contest consequence failed`, err);
     }
+  });
+
+  // The card lock's ↺ (card-lock.js) re-arms the BUTTONS; the contest's own state re-opens here.
+  Hooks.on(`${SCOPE}.cardRearmed`, async (message) => {
+    try { await reopenContest(message); } catch (err) {
+      console.warn(`${SCOPE} | melee contest re-open failed`, err);
+    }
+  });
+
+  // ⭐ THE SWING CARD WITHHOLDS ITS DAMAGE (user ruling 2026-10-30, "reveal"). The base rolls location and damage
+  // with the attack and printed them on the swing card, so the table read a damage figure before the contest had
+  // decided the hit. For a swing this contest will take — a melee card at one figure, or at nobody yet (the
+  // "Contest vs…" road) — the tally comes off the stored card at the seam's render (seam-shim.js fireCardRendered);
+  // the pre-rolled dice ride the payload and a HIT reveals them (_postHitReveal). A swing at several figures keeps
+  // the card-and-button road, and its tally.
+  Hooks.on(`${SCOPE}.fireCardRendered`, (holder) => {
+    if (!MELEE_FIRE_METHODS.has(holder?.fireMethod)) return;
+    const n = Number(holder.targetCount);
+    if (Number.isFinite(n) && n > 1) return;
+    holder.html = withholdDamageTally(holder.html, localize("MeleeDamageWithheldNote"));
   });
 }

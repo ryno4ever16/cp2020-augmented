@@ -172,7 +172,13 @@ export function registerCardLock() {
         await message.unsetFlag(SCOPE, FLAG);   // GM is always allowed to write
       } catch (e) {
         console.warn(`${SCOPE} | card re-arm unsetFlag failed`, e);
+        return;
       }
+      // The stamp is not always the only lock on a card. A card whose OWN flag records its resolution (the
+      // melee contest's `resolved`) kept refusing its re-armed buttons — the "undo button doesn't work, claims
+      // defense already resolved" report of 2026-10-29. The owner of that state listens for this and re-opens
+      // itself (melee-contest.js reopenContest); a card with no state of its own has nothing to do.
+      Hooks.callAll(`${SCOPE}.cardRearmed`, message);
     });
   }
 }

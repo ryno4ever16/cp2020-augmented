@@ -29,6 +29,7 @@ import { getWeaponLongRange } from "./combat/rangefinding.js";
 // as `fumbleClass` and every consumer reads the FIELD, never the derivation.
 import { rangedFumbleClassFrom } from "./combat/fumble-outcome.js";
 import { buildAttackContext, attackBreakdownRows, injectAttackBreakdown } from "./combat/attack-breakdown.js";
+import { liftFumbleBlock } from "./combat/fire-card-shape.js";
 import { skillItemFor } from "./martial/martial.js";
 
 const SCOPE = "cp2020-augmented";
@@ -579,6 +580,18 @@ function installRenderEmit() {
         const breakdown = attackBreakdownRows(data.attackRoll, _fireCtx.attackContext, data);
         if (breakdown) out = injectAttackBreakdown(out, breakdown);
       } catch (e) { console.warn("cp2020-augmented | attack breakdown skipped", e); }
+    }
+    if (path === MULTI_HIT_TEMPLATE && typeof out === "string") {
+      // ⭐ THE FUMBLE BLOCK SITS UNDER THE ATTACK LINE (user report 2026-10-30, "fumbles are confusingly placed"):
+      // the base template prints it last, below the damage or "No Hits" block it explains. Moved in the stored
+      // markup, at the same seam the breakdown is written into (combat/fire-card-shape.js).
+      try { out = liftFumbleBlock(out); } catch (e) { console.warn(`${SCOPE} | fumble block lift skipped`, e); }
+      // ⭐ OTHER OWNERS MAY RESHAPE THE CARD before it is stored (2026-10-30): the melee contest withholds the
+      // damage tally of a swing it is about to contest (melee-contest.js). A mutable holder, so this seam knows
+      // nothing about contests; the fire context's routing facts ride beside the markup for the listener's test.
+      const holder = { html: out, path, fireMethod: _fireCtx?.fireMethod ?? null, targetCount: _fireCtx?.targetCount ?? null };
+      try { Hooks.callAll(`${SCOPE}.fireCardRendered`, holder); } catch (e) { console.warn(`${SCOPE} | fire card reshape skipped`, e); }
+      if (typeof holder.html === "string") out = holder.html;
     }
     // The roll-only martial card (see the window in fireWrapper): emitted with no damage, so the contest and
     // the action counter see the attempt. Marked like every other card so a stacked wrapper cannot emit twice.

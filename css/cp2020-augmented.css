@@ -3752,6 +3752,12 @@ body.cp-carolingian .cyberpunk.sheet.vehicle .field-list .field {
 }
 .cyberpunk.cp-card-resolved .save-buttons { position: relative; }
 
+/* A verdict the GM re-opened (melee-contest.js reopenContest): its result card stays in the log, struck
+   through, with the withdrawal note left readable. */
+.cyberpunk.cp-card-withdrawn { opacity: 0.6; }
+.cyberpunk.cp-card-withdrawn h3,
+.cyberpunk.cp-card-withdrawn .save-info > span:not(.cp-withdrawn-note) { text-decoration: line-through; }
+
 /* Severable GM re-arm control (delete with the ENABLE_REARM block in card-lock.js). */
 .cyberpunk .cp-card-rearm {
   display: inline-block;

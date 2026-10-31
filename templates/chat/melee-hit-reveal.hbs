@@ -1,0 +1,22 @@
+{{!--
+  Melee HIT REVEAL card (user ruling 2026-10-30, "reveal"): the location and damage the base rolled with the
+  swing, withheld from the swing card (combat/fire-card-shape.js withholdDamageTally) and shown here once the
+  contest's verdict is a hit — after the parry redirect and the gone-limb re-roll, so the location is the one the
+  apply window gets. Rendered from _postHitReveal() in module/martial/melee-contest.js. Reuses the base's
+  .damage-tally markup so the figures read exactly as they did on the swing card; `html` is the base's own inline
+  roll anchor for the damage, `value` the number when a card carried none.
+--}}
+<div class="cyberpunk save-prompt melee-hit-reveal">
+  <h3>{{title}}</h3>
+  {{#if parried}}<div class="save-info"><span>{{{parried}}}</span></div>{{/if}}
+  <div class="damage-tally">
+    {{#each rows}}
+    <div>
+      <label><b>{{location}}</b></label>
+      <ul>
+        {{#each damages}}<li>{{CPLocal "Damage"}} {{#if html}}{{{html}}}{{else}}{{value}}{{/if}}</li>{{/each}}
+      </ul>
+    </div>
+    {{/each}}
+  </div>
+</div>
