@@ -18,6 +18,7 @@ import { registerSpreadZoneLook } from "./combat/spread-zone-look.js";
 import { registerMovementGate } from "./combat/movement-gate.js";
 import { registerMovementAllowance } from "./combat/movement-allowance.js";
 import { registerMeleeContest } from "./martial/melee-contest.js";
+import { registerSweepMarks } from "./martial/sweep-marks.js";
 import { registerSaveRollHandlers, registerModuleStatusEffects } from "./combat/save-rolls.js";
 import { registerPopoutCompat } from "./popout-compat.js";
 import { registerCardLock } from "./card-lock.js";
@@ -873,6 +874,9 @@ Hooks.once("ready", function () {
     wire("damage hooks", registerDamageHooks);
     // The opposed melee roll (p.111): the contest card, its window and the verdict's consequence.
     wire("melee contest", registerMeleeContest);
+    // The sweep's −2 / +2 next-attack marks (p.111): consumed by the carrier's next attack, cleared at the fight's
+    // boundaries, seeded into the attack dialog as a labelled line (user rulings 2026-10-30).
+    wire("sweep marks", registerSweepMarks);
     // The apply window's seat hand-over, the receipt card's controls and the GM's Undo (user ruling 2026-10-22).
     wire("damage receipt", registerDamageReceipt);
     wire("movement gate", registerMovementGate);

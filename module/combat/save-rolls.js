@@ -4,6 +4,7 @@ import { renderChatCard } from "../compat.js";
 import { markCardResolved, isCardResolved } from "../card-lock.js";
 import { isPrimaryGMSession } from "../gm-session-primary.js";
 import { dotStackMode } from "../settings.js";
+import { SWEEP_STATUS_EFFECTS } from "../martial/sweep-marks.js";
 
 // The chat-card helpers now live in compat.js so the vehicle module can reuse them without
 // importing the combat module. Re-exported here for back-compat (damage-hooks.js imports
@@ -342,6 +343,8 @@ export const WORD_CONDITIONS = Object.freeze({
 export const MODULE_STATUS_EFFECTS = Object.freeze([
   { id: "cp-emp",    name: "CYBERPUNK.StatusEmp",    img: "icons/svg/lightning.svg" },
   { id: "cp-stench", name: "CYBERPUNK.StatusStench", img: "icons/svg/poison.svg" },
+  // The sweep's two next-attack marks (martial/sweep-marks.js) — referee-cleared from the HUD like the Stench mark.
+  ...SWEEP_STATUS_EFFECTS,
 ]);
 export function registerModuleStatusEffects() {
   for (const s of MODULE_STATUS_EFFECTS) {

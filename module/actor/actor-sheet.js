@@ -2281,6 +2281,9 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
         // own additional-modifier term, which is the only seam a module has into the base's martial
         // attack roll. Item-blind and FNFF2-gated, the way upstream ships it — a real boot is still
         // a jump kick. (⚠ 1.2-COMPAT: a base system that prices the maneuver itself would double
+      // Which martial action this window is for — read by the sweep-mark prefill (martial/sweep-marks.js), which
+      // seeds nothing for a roll that is not an attack (Escape). The base dialog ignores the key.
+      action,
         // this; drop this fold at that handoff.)
         const jumpKick = isFnff2Enabled() && action === martialActions.jumpKick;
         // The parts the module folded into Extra Modifiers, by name, for the card's breakdown

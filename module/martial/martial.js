@@ -27,6 +27,7 @@ import { renderChatCard, postSavePromptCard } from "../compat.js";
 import { onGlobalClick } from "../popout-compat.js";
 import { markCardResolved } from "../card-lock.js";
 import { specialMeleeEffectsEnabled } from "../settings.js";
+import { applySweepMarks, clearSweepMarks, SWEPT_STATUS, FOLLOWUP_STATUS } from "./sweep-marks.js";
 
 // Module flag / settings scope (per-file convention used across the module).
 const SCOPE = "cp2020-augmented";
@@ -282,6 +283,11 @@ export async function applyMartialHitEffects(action, targetActor, attackerActor)
   let titleKey = null, bodyKey = null;
   if (action === martialActions.throw || action === martialActions.sweepTrip) {
     titleKey = "MartialFxKnockdownTitle"; bodyKey = "MartialFxKnockdownBody";
+    // "Knock opponent to ground" (p.111) is core's own `prone`, so the token HUD and the effects list show the
+    // knockdown and the referee clears it when the figure spends its action to stand (the card says so). The
+    // sweep's two follow-up numbers are marks of their own (sweep-marks.js). User rulings 2026-10-30.
+    await _setProne(targetActor);
+    if (action === martialActions.sweepTrip) await applySweepMarks(targetActor, attackerActor);
   } else if (action === martialActions.hold) {
     await targetActor.setFlag(SCOPE, "heldBy", attackerActor?.id ?? "").catch(() => {});
     titleKey = "MartialFxHeldTitle"; bodyKey = "MartialFxHeldBody";
@@ -289,7 +295,8 @@ export async function applyMartialHitEffects(action, targetActor, attackerActor)
     await targetActor.setFlag(SCOPE, "grappledBy", attackerActor?.id ?? "").catch(() => {});
     titleKey = "MartialFxGrappledTitle"; bodyKey = "MartialFxGrappledBody";
   } else if (action === martialActions.choke) {
-    await targetActor.setFlag(SCOPE, "chokeState", { formula: "1d6" }).catch(() => {});
+    // `by` names the choker, so the per-turn pass can tell a choke whose choker left the fight (damage-hooks.js).
+    await targetActor.setFlag(SCOPE, "chokeState", { formula: "1d6", by: attackerActor?.id ?? null }).catch(() => {});
     titleKey = "MartialFxChokeTitle"; bodyKey = "MartialFxChokeBody";
   } else if (action === martialActions.escape) {
     await targetActor.unsetFlag(SCOPE, "heldBy").catch(() => {});
@@ -305,6 +312,57 @@ export async function applyMartialHitEffects(action, targetActor, attackerActor)
     body: localizeParam(bodyKey, names),
   });
   await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ actor: targetActor }) });
+}
+
+/**
+ * Take back what a martial hit wrote, when the verdict that wrote it is withdrawn (melee-contest.js
+ * reopenContest). Only a mark that can be told apart is touched: a hold / grapple still naming THIS attacker,
+ * a choke (its marker names nobody, so it is cleared when present). An escape's win cleared marks this cannot
+ * know, so nothing is restored for it. Returns the flag keys it cleared, so the caller can say so.
+ */
+export async function revertMartialEffect(action, targetActor, attackerActor) {
+  if (!targetActor) return [];
+  const atkId = attackerActor?.id ?? null;
+  const reverted = [];
+  const clearIfNames = async (key) => {
+    const v = targetActor.getFlag?.(SCOPE, key);
+    if (v === undefined || v === null) return;
+    if (atkId && v !== "" && v !== atkId) return;   // another figure's mark — not this verdict's
+    await targetActor.unsetFlag(SCOPE, key).catch(() => {});
+    reverted.push(key);
+  };
+  if (action === martialActions.hold) await clearIfNames("heldBy");
+  else if (action === martialActions.grapple) await clearIfNames("grappledBy");
+  else if (action === martialActions.choke) {
+    if (targetActor.getFlag?.(SCOPE, "chokeState")) {
+      await targetActor.unsetFlag(SCOPE, "chokeState").catch(() => {});
+      reverted.push("chokeState");
+    }
+  } else if (action === martialActions.throw || action === martialActions.sweepTrip) {
+    if (targetActor.statuses?.has?.("prone")) {
+      await targetActor.toggleStatusEffect("prone", { active: false }).catch(() => {});
+      reverted.push("prone");
+    }
+    if (action === martialActions.sweepTrip) {
+      if (await clearSweepMarks(targetActor, [SWEPT_STATUS])) reverted.push("swept");
+      if (attackerActor && await clearSweepMarks(attackerActor, [FOLLOWUP_STATUS])) reverted.push("sweepFollowUp");
+    }
+  }
+  return reverted;
+}
+
+/** Core's `prone` on the knocked-down figure — guarded on the current state (a second knockdown is one knockdown)
+ *  and on the status being registered at all, so a host without it loses the icon and nothing else. */
+async function _setProne(actor) {
+  try {
+    if (!actor?.toggleStatusEffect || actor.statuses?.has?.("prone")) return false;
+    if (!CONFIG.statusEffects?.some?.(e => e.id === "prone")) return false;
+    await actor.toggleStatusEffect("prone", { active: true });
+    return true;
+  } catch (err) {
+    console.warn(`${SCOPE} | could not mark the knocked-down figure prone`, err);
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------

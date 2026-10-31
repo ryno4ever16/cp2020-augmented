@@ -2129,6 +2129,24 @@ function _hookDotEffects() {
     if (!mechRoundTickEnabled()) return;
     await _runOverTimeTick(combat);
   });
+
+  // ⭐ A HOLD / GRAPPLE / CHOKE ENDS WITH ITS FIGHT (2026-10-29). The marks are written on the hit verdict and only
+  // an Escape ever cleared them, so a figure carried one from fight to fight. They are cleared for every combatant
+  // when an encounter begins (a mark from before it is stale) and when it is deleted (nothing is held across the
+  // end of a fight); the per-turn pass above clears the one whose holder is simply not in this encounter. One
+  // writer — the primary GM session — like every other combat-boundary write in this file.
+  const HOLD_MARKS = ["heldBy", "grappledBy", "chokeState"];
+  const clearHoldMarks = async (combat) => {
+    for (const c of [...(combat?.combatants ?? [])]) {
+      const a = c.actor;
+      if (!a?.getFlag) continue;
+      const carried = HOLD_MARKS.filter(k => a.getFlag("cp2020-augmented", k) !== undefined);
+      if (!carried.length) continue;
+      await a.update(Object.fromEntries(carried.map(k => [`flags.cp2020-augmented.-=${k}`, null]))).catch(() => {});
+    }
+  };
+  Hooks.on("combatStart", async (combat) => { if (isPrimaryGMSession()) await clearHoldMarks(combat); });
+  Hooks.on("deleteCombat", async (combat) => { if (isPrimaryGMSession()) await clearHoldMarks(combat); });
 }
 
 /** One over-time (DOT / ablation / choke / hold-grapple) pass for the combat's current combatant.
@@ -2358,6 +2376,15 @@ async function _runOverTimeTick(combat) {
       if (isDead) {
         // Dead actor: clear the flag; don't apply damage they can't receive
         await actor.unsetFlag("cp2020-augmented", "chokeState").catch(() => {});
+      } else if (chokeState.by && !_holderInEncounter(combat, chokeState.by)) {
+        // The choker is not in this fight (see the hold reminders below for the report): the choke lapses — no
+        // damage, no save, one card saying so. A marker from before the choker's id was recorded has no `by`
+        // and ticks as it always did; the encounter boundaries clear it (_hookDotEffects).
+        await actor.unsetFlag("cp2020-augmented", "chokeState").catch(() => {});
+        await postSavePromptCard({
+          body: localizeParam("ChokeLapsedBody", { name: actor.name, holder: game.actors.get(chokeState.by)?.name ?? localize("Attacker") }),
+          speaker: ChatMessage.getSpeaker({ actor }),
+        });
       } else {
         const formula = chokeState.formula || "1d6";
         const roll = await new Roll(formula).evaluate();
@@ -2378,24 +2405,48 @@ async function _runOverTimeTick(combat) {
     }
 
     // ── Hold/Grapple turn reminders ──────────────────────────────────────
+    // ⭐ THE HOLDER MUST BE IN THIS FIGHT (reported from the table 2026-10-29: a figure carried a grapple out of an
+    // earlier fight and was told, on every turn of the next one, that it was grappled — by a figure that was not
+    // in that encounter at all). The mark names an actor and nothing ever ended it. A mark whose holder is not a
+    // live combatant of THIS encounter has lapsed: it is cleared, said once, and nothing is reminded. The same
+    // marks are swept at the encounter's start and end as well (_hookDotEffects), so none outlives its fight.
     if (!isDead) {
       const heldBy      = actor.getFlag?.("cp2020-augmented", "heldBy");
       const grappledBy  = actor.getFlag?.("cp2020-augmented", "grappledBy");
       if (heldBy) {
         const holder = game.actors.get(heldBy);
-        await postSavePromptCard({
-          body: localizeParam("StillHeldBody", { name: actor.name, holder: holder?.name ?? localize("Attacker") }),
-          speaker: ChatMessage.getSpeaker({ actor }),
-        });
+        const names = { name: actor.name, holder: holder?.name ?? localize("Attacker") };
+        if (_holderInEncounter(combat, heldBy)) {
+          await postSavePromptCard({ body: localizeParam("StillHeldBody", names), speaker: ChatMessage.getSpeaker({ actor }) });
+        } else {
+          await actor.unsetFlag("cp2020-augmented", "heldBy").catch(() => {});
+          await postSavePromptCard({ body: localizeParam("HoldLapsedBody", names), speaker: ChatMessage.getSpeaker({ actor }) });
+        }
       } else if (grappledBy) {
         const grappler = game.actors.get(grappledBy);
-        await postSavePromptCard({
-          body: localizeParam("GrappledReminderBody", { name: actor.name, grappler: grappler?.name ?? localize("Attacker") }),
-          speaker: ChatMessage.getSpeaker({ actor }),
-        });
+        const names = { name: actor.name, grappler: grappler?.name ?? localize("Attacker"), holder: grappler?.name ?? localize("Attacker") };
+        if (_holderInEncounter(combat, grappledBy)) {
+          await postSavePromptCard({ body: localizeParam("GrappledReminderBody", names), speaker: ChatMessage.getSpeaker({ actor }) });
+        } else {
+          await actor.unsetFlag("cp2020-augmented", "grappledBy").catch(() => {});
+          await postSavePromptCard({ body: localizeParam("GrappleLapsedBody", names), speaker: ChatMessage.getSpeaker({ actor }) });
+        }
       }
     }
   }
+}
+
+/** Is the figure with this actor id a LIVE combatant of this encounter — present, not defeated, not dead? An
+ *  unlinked copy shares its base's id (the id-collision class), and the mark carries an actor id only, so any
+ *  live copy of that base counts. */
+function _holderInEncounter(combat, actorId) {
+  if (!actorId) return false;
+  for (const c of [...(combat?.combatants ?? [])]) {
+    if ((c.actor?.id ?? c.actorId) !== actorId) continue;
+    if (c.isDefeated || c.actor?.statuses?.has?.("dead")) continue;
+    return true;
+  }
+  return false;
 }
 
 function _hookGasCloud() {
