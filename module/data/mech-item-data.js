@@ -1,5 +1,6 @@
 import { canonicalReliability, canonicalArmorType } from "./enum-spellings.js";
 import { cyberwareGlyph, sourcePackId } from "../item-glyphs.js";
+import { overTimeField, flameWidthField, flameHitAreasField } from "./weapon-item-data.js";
 /**
  * Special-mechanics item fields shared by `misc` gear and `cyberware`
  * (SPECIAL-MECHANICS-PROPOSAL.md — decision D1: extend the registered DataModels, the C4 pattern
@@ -348,6 +349,7 @@ function mechTypedSPField() {
 export function makeMechAugmentedData(SystemModel) {
   return class CyberpunkMechAugmentedData extends SystemModel {
     static defineSchema() {
+      const f = foundry.data.fields;
       return {
         ...super.defineSchema(),
         mechLight: mechLightField(),
@@ -358,7 +360,14 @@ export function makeMechAugmentedData(SystemModel) {
         mechContainer: mechContainerField(),
         mechStatMods: mechStatModsField(),
         mechDrug: mechDrugField(),
-        mechTypedSP: mechTypedSPField()
+        mechTypedSP: mechTypedSPField(),
+        // A CYBERWEAPON's own over-time rows and flame figures — the same fields the weapon model carries
+        // (data/weapon-item-data.js), so the cyberlimb flamer can state its printed ladder (Core p.91: "2D6 the
+        // 1st rnd., 1D6/2 for 2 rnds.") and its 1 m width (p.99). The seam reads them off `system` exactly as it
+        // reads a weapon's (seam-shim.js ammoEffectFields, second pass). Additive with defaults — no migration.
+        overTime: overTimeField(f),
+        flameWidthM: flameWidthField(f),
+        flameHitAreas: flameHitAreasField(f),
       };
     }
 

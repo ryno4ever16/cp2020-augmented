@@ -1,6 +1,8 @@
 import { martialOptions, martialActionGroups, martialActions, MARTIAL_ACTION_CATALOG_UUID, unarmedStandInDamage, JUMP_KICK_TO_HIT, meleeAttackTypes, meleeBonkOptions, rangedModifiers, weaponTypes, FNFF2_ONLY_MARTIAL_ART_KEYS, isFnff2Enabled, isMartialArtSkillItem, ANATOMY_IMAGES, DEFAULT_ANATOMY_KEY, weaponSpreadFlowMode, SPREAD_MODE_SINGLE } from "../lookups.js"
-import { armSpreadPreview } from "../combat/spread-placement.js";
+import { armSpreadPreview, armFlameSweep } from "../combat/spread-placement.js";
 import { armAimPointPlacement, aimPreviewRadiusM, aimPointRangeBand } from "../combat/aim-placement.js";
+// The flamethrower's own rules (Core p.110): which weapons sweep, and the width a weapon with no figure of its own takes.
+import { isFlameWeapon, FLAME_WIDTH_DEFAULT_M } from "../combat/flame.js";
 import { firingTokenIdOf } from "../seam-shim.js";
 import { deleteFieldUpdate, localize, localizeParam, tryLocalize, cwHasType, cwIsEnabled, cwIsSkinweave, isCombatSenseSkill, isUnwornArmor, properCase } from "../utils.js"
 import { makeD10Roll } from "../dice.js"
@@ -918,10 +920,42 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
     if (item.isRanged?.() && areaDeliveryKind(item._getWeaponSystem?.()?.attackType ?? item.system?.attackType)) {
       return this._cpAimThrowThenOpenModifiers(item);
     }
+    // ⭐ A FLAMETHROWER FIRED AT NOBODY IS SWEPT BETWEEN TWO POINTS (Core p.110; user rulings 2026-10-31,
+    // combat/flame.js). Asked of the WEAPON's attack type, never the fuel. A TARGETED figure keeps the single-target
+    // shot — the jet put on one body — so the gesture arms only when nothing is targeted, and only with a figure on
+    // the canvas to sweep from (see _cpAimFlameSweepThenOpenModifiers for the fallback).
+    if (item.isRanged?.() && isFlameWeapon(item) && (game.users.current?.targets?.size ?? 0) === 0) {
+      return this._cpAimFlameSweepThenOpenModifiers(item);
+    }
     if (item.isRanged?.() && weaponSpreadFlowMode(item) !== SPREAD_MODE_SINGLE) {
       return this._cpAimSpreadThenOpenModifiers(item);
     }
     return this._cpOpenAttackModifiers(item);
+  }
+
+  /**
+   * The sweep gesture: the shooter clicks the start and the end of the flame's sweep, then the ordinary modifiers
+   * window opens on it (Core p.110 — *"they can be 'swept' between two points"*; combat/spread-placement.js
+   * armFlameSweep). The same shape as the two gestures beside it, for the same reason: the aim decides what the
+   * window would otherwise ask about blind — here the range band, measured to the strip's centre — and a cancelled
+   * aim is a cancelled shot (nothing rolled, nothing spent). The shooter's figure is resolved by the SAME rule the
+   * seam captures at the trigger pull (`firingTokenIdOf`); with no figure on the canvas there is nothing to sweep
+   * from, so the shot falls back to the ordinary window — the single-target splash, as before this gesture existed.
+   *
+   * @returns {Promise<object|null>} the modifiers dialog, or null when the aim was cancelled
+   */
+  async _cpAimFlameSweepThenOpenModifiers(item) {
+    const tokenId = firingTokenIdOf(this.actor);
+    const shooterToken = (tokenId ? canvas?.tokens?.get(tokenId) : null)
+      ?? canvas?.tokens?.placeables?.find(t => t.actor?.id === this.actor?.id)
+      ?? null;
+    if (!shooterToken) return this._cpOpenAttackModifiers(item);
+    // The weapon's own width (p.99 Area Effect Table — `flameWidthM`, a top-level field on the weapon and the cyberware
+    // model alike) and its own reach: the two walls the gesture holds the strip inside.
+    const widthM = Number(item.system?.flameWidthM) > 0 ? Number(item.system.flameWidthM) : FLAME_WIDTH_DEFAULT_M;
+    const flameSweep = await armFlameSweep({ shooterToken, weaponName: item.name, widthM, rangeM: getWeaponLongRange(item) });
+    if (!flameSweep) return null;   // Esc / right click — no shot, no fuel spent, no strip
+    return this._cpOpenAttackModifiers(item, { flameSweep });
   }
 
   /**
@@ -1005,8 +1039,9 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
    * `spreadAim` is the corridor a spread weapon was aimed along before this window opened; it rides the
    * fire options into the roll so the payload can carry it (see the note at the call to `__weaponRoll`).
    * `aimPoint` is the same idea for an area delivery: the spot on the map its blast is centred on.
+   * `flameSweep` is a flamethrower's two points (combat/flame.js); the band is pre-filled from the strip's centre.
    */
-  _cpOpenAttackModifiers(item, { spreadAim = null, aimPoint = null } = {}) {
+  _cpOpenAttackModifiers(item, { spreadAim = null, aimPoint = null, flameSweep = null } = {}) {
     if (!item) return;
     let isRanged = item.isRanged();
 
@@ -1105,7 +1140,10 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
       //
       // ⚠ IT IS A PRE-FILL, NOT A LOCK. The row is the dialog's ordinary Range selector and the shooter
       // may change it exactly as before — the same standing that the rangefinding pre-fill has.
-      if (aimPoint && modifierGroups?.[0]?.[1]?.dataPath === "range") {
+      // ⭐ AND A SWEPT FLAMETHROWER MEASURES TO ITS STRIP'S CENTRE by the same rule (combat/flame.js) — the one point
+      // a jet's range band can honestly be read from, both of the strip's ends having been held within its reach.
+      const bandPoint = aimPoint ?? (flameSweep ? { x: Number(flameSweep.centerX), y: Number(flameSweep.centerY) } : null);
+      if (bandPoint && modifierGroups?.[0]?.[1]?.dataPath === "range") {
         const attackerToken = (() => {
           const id = firingTokenIdOf(this.actor);
           return (id ? canvas?.tokens?.get(id) : null)
@@ -1117,7 +1155,7 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
         if (origin) {
           // ONE derivation, shared with the gesture's own readout (combat/aim-placement.js), so the band
           // the shooter was shown while aiming and the band this window opens on cannot disagree.
-          const band = aimPointRangeBand(origin, aimPoint, getWeaponLongRange(item));
+          const band = aimPointRangeBand(origin, bandPoint, getWeaponLongRange(item));
           const CATEGORY_TO_RANGE_KEY = {
             pointBlank: "RangePointBlank", close: "RangeClose", medium: "RangeMedium",
             long: "RangeLong", extreme: "RangeExtreme", outOfRange: "RangeExtreme",
@@ -1218,6 +1256,15 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
         // everything else the gesture measured (the band, the distance) has already been spent on this
         // window, and a second copy of it in the payload would be a number nobody re-derives from.
         if (aimPoint) fireOptions.cpAimPoint = { x: aimPoint.x, y: aimPoint.y };
+        // ⭐ AND A SWEEP'S TWO POINTS RIDE THEM THE SAME WAY (combat/flame.js): the plant builds the strip between
+        // them on the GM's client from the relayed payload alone, and the seam's miss test reads the record's presence.
+        // The centre travels for the picture (the rail aims the jet at the ground it will cross).
+        if (flameSweep) {
+          fireOptions.cpFlameSweep = {
+            ax: flameSweep.ax, ay: flameSweep.ay, bx: flameSweep.bx, by: flameSweep.by,
+            widthM: flameSweep.widthM, lengthM: flameSweep.lengthM, centerX: flameSweep.centerX, centerY: flameSweep.centerY,
+          };
+        }
         try {
           // ⛔ THROUGH THE DAMAGE GUARD, never straight at the base's roll — see the method for the
           // word-where-a-formula-belongs defect it answers and for how a launcher gets its warhead.

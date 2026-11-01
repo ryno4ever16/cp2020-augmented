@@ -229,8 +229,12 @@ export async function applyAcidDotState(target, location, turnsLeft, formula, { 
 export function overTimeEntries(src) {
   const out = [];
   if (!src) return out;
+  // ⭐ A FLAME HIT IGNITES UNCONDITIONALLY (Core p.110: "Anything caught in the sweep … is ignited"; combat/flame.js):
+  // its fire rows carry `always`, which applyDotFromPayload reads past the penetration gate. A flame payload's
+  // fire rows are the WEAPON's (the seam strips the fuel's statement), so only the weapon rows can be marked.
+  const flame = src.flame === true;
   if (src.dotEnabled && Number(src.dotTurns) > 0) {
-    out.push({ type: String(src.dotType || "acid"), turns: Number(src.dotTurns), formula: String(src.dotDamageFormula || ""), flat: !!src.dotFlat });
+    out.push({ type: String(src.dotType || "acid"), turns: Number(src.dotTurns), formula: String(src.dotDamageFormula || ""), flat: !!src.dotFlat, ladder: [], always: false });
   }
   // ONE ROW PER TYPE from the weapon (RYNO's review, 2026-09-19 night): the first acid row and the first
   // fire row are honoured, later duplicates dropped. Two rows of one type were one longer etch under the
@@ -241,11 +245,15 @@ export function overTimeEntries(src) {
   const seen = new Set();
   for (const row of (Array.isArray(src.overTime) ? src.overTime : [])) {
     const type = String(row?.type ?? "").trim().toLowerCase();
-    const turns = Math.floor(Number(row?.turns) || 0);
+    // A LADDER row (data/weapon-item-data.js overTimeField) states its turns as their own dice, in order: the
+    // ladder's length is its duration and its first rung its first formula — the flamethrowers' printed ladders
+    // (Core p.110 / p.91 / Chromebook 1) are not a halving, so the halving fields are read only without one.
+    const ladder = Array.isArray(row?.ladder) ? row.ladder.map(s => String(s ?? "").trim()).filter(Boolean) : [];
+    const turns = ladder.length || Math.floor(Number(row?.turns) || 0);
     if (!["acid", "fire"].includes(type) || turns <= 0) continue;
     if (seen.has(type)) continue;
     seen.add(type);
-    out.push({ type, turns, formula: String(row?.formula ?? "").trim(), flat: !!row?.flat });
+    out.push({ type, turns, formula: ladder[0] ?? String(row?.formula ?? "").trim(), flat: !!row?.flat, ladder, always: flame && type === "fire" });
   }
   return out;
 }
@@ -261,8 +269,13 @@ export function overTimeEntries(src) {
  * The flag is mirrored onto core's `burning` on the way in (mirrorDotStatus); the per-turn tick in
  * damage-hooks.js takes it off again when the last marker expires.
  */
-export async function applyFireDotState(target, location, turnsLeft, formula, flat = false) {
+export async function applyFireDotState(target, location, turnsLeft, formula, flat = false, { ladder = [], flame = false } = {}) {
   const mode = dotStackMode();
+  // ⭐ A LADDER MARKER burns its rungs in order instead of halving (combat/flame.js): the remaining rungs ride the
+  // marker and the tick (damage-hooks.js) rolls the first and carries the rest. `flame` marks a flamethrower's
+  // burn, the one kind whose armour treatment is the referee's setting (flameBurnArmor). Both absent on every
+  // marker written before this — those halve as they always did.
+  const rungs = Array.isArray(ladder) ? ladder.map(s => String(s ?? "").trim()).filter(Boolean) : [];
   // `mult` is the tick's multiplier. By default it HALVES each surviving turn so the burn diminishes —
   // the Armor-Piercing Incendiary load's model (1d6, then 1d6/2), generalized from the CP2020 p.110
   // flamethrower ladder.
@@ -272,7 +285,7 @@ export async function applyFireDotState(target, location, turnsLeft, formula, fl
   // own figure with no decay — "Incendiary (4D6 for 3 turns)" — so a marker seeded from that round keeps
   // its multiplier at 1 for every turn it lasts, while a marker seeded from anything else halves exactly
   // as it always has. Two burns on the same figure, one from each source, tick on their own ladders.
-  const newEntry = { location, turnsLeft: Number(turnsLeft), formula: String(formula || "1d6"), mult: 1, flat: !!flat };
+  const newEntry = { location, turnsLeft: Number(turnsLeft), formula: String(formula || "1d6"), mult: 1, flat: !!flat, ladder: rungs, flame: !!flame };
 
   if (mode === "reset") {
     await target.setFlag("cp2020-augmented", "fireDotState", [newEntry]);
@@ -289,7 +302,10 @@ export async function applyFireDotState(target, location, turnsLeft, formula, fl
       // Re-ignite: extend duration and restore full intensity at this location. The INCOMING round's
       // ladder is the one the extended marker burns on — re-igniting with a flat round makes the whole
       // remaining burn flat, and re-igniting with an ordinary one puts it back on the halving ladder.
-      states[idx] = { location, turnsLeft: states[idx].turnsLeft + Number(turnsLeft), formula: String(formula || "1d6"), mult: 1, flat: !!flat };
+      // A ladder re-ignites on ITS rungs (the incoming round's whole ladder, restarted), not on a sum of turns.
+      states[idx] = rungs.length
+        ? { location, turnsLeft: rungs.length, formula: rungs[0], mult: 1, flat: !!flat, ladder: rungs, flame: !!flame }
+        : { location, turnsLeft: states[idx].turnsLeft + Number(turnsLeft), formula: String(formula || "1d6"), mult: 1, flat: !!flat, ladder: [], flame: !!flame };
     } else {
       states.push(newEntry);
     }
@@ -445,11 +461,12 @@ export async function applyDotFromPayload(target, location, src, penetrated = tr
     if (e.type === "fire") {
       // Incendiary only ignites the target when the round gets through armor (RAW: "if the bullet
       // penetrates"). An unarmored target always counts as penetrated, so they always catch fire.
-      if (!penetrated) continue;
+      // A FLAME row ignites regardless (`always` — Core p.110, see overTimeEntries): napalm is on the figure.
+      if (!penetrated && !e.always) continue;
       // ⏪ `fireDotEnabled` RETIRED 2026-08-29 (settings-trim): OFF bought the dead state — an incendiary
       // round that lands and burns nothing. The row declaring the burn is the consent. A blank formula
       // burns for the incendiary load's own 1d6.
-      await applyFireDotState(target, location, e.turns, e.formula || "1d6", e.flat);
+      await applyFireDotState(target, location, e.turns, e.formula || "1d6", e.flat, { ladder: e.ladder, flame: e.always });
     } else {
       // ⏪ `acidArmorDotEnabled` RETIRED 2026-08-29 (settings-trim): the row is the consent. The acid
       // still owes its damage only where armour held it off the body (see applyAcidDotState).

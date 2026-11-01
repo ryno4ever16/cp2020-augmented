@@ -102,6 +102,10 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
     { n: 14, base: "Arasaka Rapid Assault Shot 12",  load: "flechette"   },
     { n: 15, base: "Barrett-Arasaka Light 20mm",     load: "standard"    },
     { n: 16, base: "Barrett-Arasaka Light 20mm",     load: "dualPurpose" },
+    // ⭐ 2026-10-31, the flamethrower unit (combat/flame.js): the one load a flame weapon's shot ever carries. Rows
+    // 17–20 below are the delivery rows, so the fuel takes 21. Targeted, it is the single-target splash (the window
+    // opens as a fire hit); fired at nobody, it is the two-point sweep.
+    { n: 21, base: "Kenshiri Adachi F-253 Flamethrower", load: "napalm" },
   ];
   const BASE_NAMES = [...new Set(BENCH.map(r => r.base))];
   // The one extra plain gun the superseded bench carried that no numbered row needs. Named so the
@@ -133,6 +137,11 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
         const doc = await p.getDocument(e._id);
         if (doc?.type !== "weapon") continue;
         sources[b] = doc.toObject(); sourceFrom[b] = p.collection;
+        // ⭐ THE PACK PROVENANCE (2026-10-31): a document read straight out of a pack carries no `compendiumSource`
+        // of its own, and the module's data corrections fire at create off exactly that field (data-corrections.js —
+        // by uuid, never by name). Recorded here so a bench gun carries what a referee's own import of it carries:
+        // the flamethrower's burn ladder and width live in those corrections. Section 4 keeps it through the copy.
+        sources[b]._stats = { compendiumSource: doc.uuid };
         missing.splice(missing.indexOf(b), 1);
       }
     }
@@ -182,7 +191,11 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
   const built = [];
   for (const r of BENCH) {
     const src = foundry.utils.deepClone(sources[r.base]);
+    // The source's own history is dropped as before; its PACK PROVENANCE is kept (see section 1), so the module's
+    // corrections fire on the bench copy exactly as on a referee's import.
+    const provenance = src._stats?.compendiumSource ?? null;
     delete src._id; delete src._stats; delete src.folder; delete src.ownership; delete src.effects;
+    if (provenance) src._stats = { compendiumSource: provenance };
     const ammo = ammoByRow[r.n];
     const capacity = Math.max(1, Math.floor(Number(src.system?.shots) || 1));
     src.name = `${pad(r.n)} · ${r.base} · ${loadLabel(r)}`;
@@ -246,6 +259,7 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
           const doc = await pk.getDocument(e._id);
           if (doc?.type !== "weapon") continue;
           deliverySources[b] = doc.toObject();
+          deliverySources[b]._stats = { compendiumSource: doc.uuid };   // the same provenance rule as section 1
           stillMissing.splice(stillMissing.indexOf(b), 1);
         }
       }
@@ -257,7 +271,9 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
     for (const r of DELIVERY) {
       const src = deliverySources[r.base] ? foundry.utils.deepClone(deliverySources[r.base]) : null;
       if (!src) { deliveryReport.push(`${pad(r.n)} ${r.base}: NO SOURCE`); continue; }
+      const provenance = src._stats?.compendiumSource ?? null;
       delete src._id; delete src._stats; delete src.folder; delete src.ownership; delete src.effects;
+      if (provenance) src._stats = { compendiumSource: provenance };
       src.name = `${pad(r.n)} · ${r.base}`;
       src.sort = 100000 + r.n * 100;
       src.flags = { [SCOPE]: { reviewBench: { n: r.n, base: r.base, kind: "delivery" } } };

@@ -2715,6 +2715,14 @@ export const AMMO_FX = Object.freeze({
     flashColor: "#ff6a1a",
     groundFire: true,
   }),
+  // ⭐ THE FLAMETHROWER'S FUEL (2026-10-31, combat/flame.js) — the one key a flame weapon's shot ever carries, whatever
+  // fuel item is loaded (the seam's flameProfileFields writes it). It sets the ground alight along a swept strip exactly
+  // as the incendiary round does along a pattern — the same `groundFire` flag the confirm reads (ammoLeavesGroundFire)
+  // — and otherwise draws what its class draws: no tracer shift, because a jet of burning fuel is not a round in flight.
+  napalm: Object.freeze({
+    flashColor: "#ff6a1a",
+    groundFire: true,
+  }),
   // ⏪ THE FLIGHT TINT IS GONE FROM BOTH HARDENED ROWS (user ruling 2026-08-11, at the bench). The
   // question the user put was a consistency one: the hollow-point treatment had already been deleted
   // under the realism razor for saying a difference a viewer cannot see, so why does an armour-piercing

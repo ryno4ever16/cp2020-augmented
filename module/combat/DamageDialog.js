@@ -13,7 +13,7 @@
  * layer via the proportional table (CP2020 p.99).
  */
 
-import { ARMOR_MODES, resolveAreaDamagesSync, applyBTM, computeNetDamage, ablateLocationOnce, applyLocationDamage } from "./DamageApplicator.js";
+import { ARMOR_MODES, resolveAreaDamagesSync, applyBTM, computeNetDamage, ablateLocationOnce, applyLocationDamage, ablateFlameSoftLayers } from "./DamageApplicator.js";
 // One apply = one application: the rows share a severity ledger, which emits one progression card and
 // one mortal prompt at the final tier (combat/severity-batch.js).
 import { makeSeverityBatch, closeSeverityBatch, severityBatchHandledMortal, severityBatchHandledStun } from "./severity-batch.js";
@@ -66,7 +66,9 @@ export class DamageDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     this._dismissalAnnounced = false;
     this._overrides = {};   // { flatIndex: after-SP override }
     this._armorMode = null;
-    this._damageType = null;   // "" / null = a normal hit; "fire" | "radiation" | "heat"
+    // "" / null = a normal hit; "fire" | "radiation" | "heat". A flame weapon's shot (combat/flame.js) opens as a
+    // fire hit, so a fire-rated garment answers with its typed rating and the flame armour rule applies.
+    this._damageType = payload?.flame === true ? "fire" : null;
     this._ablate    = null;
     this._coverSP   = 0;
     // WHICH cover object the shot went through. There is no picker control any more: the window
@@ -248,6 +250,7 @@ export class DamageDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       coverSP,
       cover: this._coverRow,
       damageType: this._damageType ?? "",
+      flame: this.payload.flame === true,
     });
 
     const btm = Number(this.target.system.stats?.bt?.modifier) || 0;
@@ -421,6 +424,7 @@ export class DamageDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       coverSP:     this._coverSP,
       cover:       this._coverRow,
       damageType: this._damageType ?? "",
+      flame: this.payload.flame === true,
     });
     // Keep the two displayed totals in exact parity with _prepareContext: flesh HP (BTM math) on
     // non-SDP rows, structural SDP (penetrating afterSP, rounded, no BTM) on machine-zone rows.
@@ -509,6 +513,7 @@ export class DamageDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       coverSP,
       cover: this._coverRow,
       damageType: this._damageType ?? "",
+      flame: this.payload.flame === true,
     });
 
     // Pre-compute all per-hit final values (shared between socket relay and direct paths).
@@ -572,6 +577,8 @@ export class DamageDialog extends HandlebarsApplicationMixin(ApplicationV2) {
         ablate,
         armorMode,
         damageType:       this._damageType ?? "",
+        // A flame weapon's shot (combat/flame.js): the GM side wears the soft layers and ignites regardless.
+        flame:            this.payload.flame === true,
         stunSaveOnHit:    Boolean(this.payload.stunSaveOnHit),
         stunSaveMod:      Number(this.payload.stunSaveMod     ?? 0),
         dotEnabled:       Boolean(this.payload.dotEnabled),
@@ -623,6 +630,8 @@ export class DamageDialog extends HandlebarsApplicationMixin(ApplicationV2) {
       if (ablate && armorMode === ARMOR_MODES.FULL && hit.btmResult > 0) {
         await ablateLocationOnce(this.target, hit.location, this._damageType);
       }
+      // A flame splash wears every soft layer it touched by 2, whatever the armour mode (combat/flame.js).
+      if (this.payload.flame === true) await ablateFlameSoftLayers(this.target, hit.location);
     }
     await closeSeverityBatch(severity);
 

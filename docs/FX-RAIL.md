@@ -1229,6 +1229,7 @@ it), so restoring either deleted row is one line.
 |---|---|---|---|---|---|---|
 | `standard`, `brassCased` | — | — | — | — | — | — |
 | `api` | red-shifted (hue **−14**, sat +0.30, bright 1.20) | class default | class | — | **tinted `#ff6a1a`** (dark only) | fire (⏪ the mark under it was removed 2026-08-10) |
+| `napalm` (2026-10-31) | — (a jet of fuel is not a round in flight) | class default | class | — | **tinted `#ff6a1a`** (dark only) | fire — along the swept strip at the referee's confirm (`combat/flame.js`; the seam writes this key on every flame weapon's shot whatever fuel item is loaded) |
 | `ap` | ⏪ **none — it flies exactly like standard** (2026-08-11, the razor; the withdrawn matrix was hue 8, sat −0.85, bright 1.45) | ground crack | class | — | — | — |
 | `dualPurpose` | *identical to `ap`* | ground crack | class | — | — | — |
 | `slug` ⭐ | **the round is a different asset** — `bullet.02`, **painted** (`dashSquares: 0`), in the standard shift | class default | class | **`pellets: 1`** — no fan at all | — | — |

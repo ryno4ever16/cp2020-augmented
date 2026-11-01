@@ -226,9 +226,11 @@ const setup = await p.evaluate(async (SCOPE) => {
 // · 20 Scorpion 16). Both halves are named so a bench that loses either one still reds — a bare
 // "at least sixteen" would pass a bench with the delivery rows silently missing, which is the exact
 // parity this leg exists to hold.
-ok("§3 the review bench is provisioned on this rig (16 numbered guns + 4 delivery rows)",
-  setup.found && Object.keys(setup.guns).length === 20
-  && ["17", "18", "19", "20"].every(n => n in setup.guns),
+// ⭐ TWENTY-ONE SINCE 2026-10-31: the flamethrower unit's fuel row (21 Kenshiri Adachi F-253 · Napalm), the one load
+// a flame weapon's shot ever carries — named here for the same reason the delivery rows are.
+ok("§3 the review bench is provisioned on this rig (16 numbered guns + 4 delivery rows + the fuel row)",
+  setup.found && Object.keys(setup.guns).length === 21
+  && ["17", "18", "19", "20", "21"].every(n => n in setup.guns),
   `${Object.keys(setup.guns).length} gun(s): ${Object.keys(setup.guns).sort().join(",")}`);
 ok("§3 the bench's own scene is drawn, with the firing figure on it",
   setup.benchSceneDrawn === true && setup.shooterTokenIds.length > 0,

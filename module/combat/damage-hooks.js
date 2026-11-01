@@ -34,7 +34,13 @@ import { setExtraPart, registerAttackBreakdownRender } from "./attack-breakdown.
 import { correctedAttackType, correctedRofSemi } from "../data-corrections.js";
 import { rangedAttackTypes } from "../lookups.js";
 import { markCardResolved, isCardResolved } from "../card-lock.js";
-import { applyAreaDamages, ablateLocationOnce, ablateLocationByAmount, applyLocationDamage, ARMOR_MODES, _deriveLiveSP } from "./DamageApplicator.js";
+import { applyAreaDamages, ablateLocationOnce, ablateLocationByAmount, applyLocationDamage, ARMOR_MODES, _deriveLiveSP, flameArmorSP, ablateFlameSoftLayers } from "./DamageApplicator.js";
+// The flamethrower's own rules (Core p.110 / p.99): the burn ladder's armour treatment, the Dragon's two areas.
+import { payloadIsFlame, splitFlameHitAreas, declaredFlameSweep, payloadIsFlameSweep } from "./flame.js";
+// The range ladder a swept flamethrower's card names its band from — the one the window was pre-filled from, and the
+// sheet's own label map for it (combat/aim-placement.js).
+import { getRangeCategory, RANGE_CATEGORIES } from "./rangefinding.js";
+import { RANGE_CAT_LABEL_KEY } from "./aim-placement.js";
 // The per-application severity cadence — one progression card and one mortal prompt per body per
 // application, whatever the application is made of (a burst's rounds, a corridor's shells, a blast and
 // the fragments it throws). See combat/severity-batch.js for who owns the wound-track prompt.
@@ -47,7 +53,7 @@ import { hazardProtectionFor } from "../mech/protection.js";
 import { gasSaveDecisionFor, percentGateOutcome } from "../mech/protection.js";
 // combatFxEnabled is read (with the presentation rail's patternFlowOwns) at the pattern's apply, so one
 // round is not sounded twice — once on arrival by the rail and again when the corridor is confirmed.
-import { mechRoundTickEnabled, combatFxEnabled, specialMeleeEffectsEnabled } from "../settings.js";
+import { mechRoundTickEnabled, combatFxEnabled, specialMeleeEffectsEnabled, flameBurnArmorMode } from "../settings.js";
 import { rollLocation, rerollGoneLimbAreaDamages, resolveActorRef, firingActorOf, localize, localizeParam, tryLocalize, cappedWoundDamage } from "../utils.js";
 import { renderChatCard, getHtmlElement }                     from "../compat.js";
 // The apply window's seat (the target's controller), the receipt every apply posts and the snapshot Undo
@@ -684,6 +690,7 @@ export function registerDamageHooks() {
   _hookManualRoundTick();
   _hookExplosion();
   _hookSpread();
+  _hookFlameSweep();
   _hookSpreadZoneExpiry();
   _hookMultiActionPenalty();
   _hookAutomationMigrationNotice();
@@ -912,6 +919,11 @@ function _hookWeaponFired() {
     // the pattern hook derived from the caliber is exactly that disagreement, which is why the flag is
     // no longer read in either place.
     if (_spreadModeOf(payload) !== SPREAD_MODE_SINGLE) return;
+    // ⭐ A SWEPT FLAMETHROWER IS AN AREA SHOT (Core p.110; 2026-10-31, combat/flame.js): the strip between its two points
+    // is placed and resolved by `_hookFlameSweep` → `_placeSpreadZone`, so this road stands down for it exactly as it
+    // does for a pattern — the base rolled the shot at nobody, and a window for nobody is the defect this avoids. THE
+    // SAME PREDICATE THAT HOOK ASKS, so a sweep cannot be resolved twice or not at all.
+    if (payloadIsFlameSweep(payload)) return;
 
     // item.js uses "attackerId"; support legacy "actorId" for any third-party callers.
     const attackerActorId = payload.attackerId ?? payload.actorId ?? null;
@@ -1047,6 +1059,11 @@ function _hookWeaponFired() {
       // when nothing hit a gone limb. (Module-rolled paths — suppressive/area/vehicle — re-roll at the
       // rollLocation source instead.)
       payload.areaDamages = await rerollGoneLimbAreaDamages(target, payload.areaDamages);
+      // A flame weapon that spreads its splash over several body areas (the Dragon's two — combat/flame.js):
+      // the base rolled one location for the whole roll; the module gives each further area its own.
+      if (payloadIsFlame(payload) && Number(payload.flameHitAreas) > 1) {
+        payload.areaDamages = await splitFlameHitAreas(payload.areaDamages, payload.flameHitAreas, target);
+      }
 
       // Unified dispatcher (4-way: source scale × target type). Vehicle targets → vehicle resolver
       // (SP→SDP / Penetration vs Armor Value); a Penetration weapon vs a person → MM p.8. Returns
@@ -2258,21 +2275,44 @@ async function _runOverTimeTick(combat) {
       // worlds were remapped at migration (full-without-wear → "simple"), so behavior is preserved.
       const fireAblate = (() => { try { return game.settings.get("cp2020-augmented", "damageArmorMode") === "full"; } catch { return false; } })();
       for (const fs of fireStates) {
-        const { location, turnsLeft, formula } = fs;
+        const { location, turnsLeft } = fs;
         const mult = Number(fs.mult ?? 1);
         // ⭐ WHETHER THIS MARKER'S MULTIPLIER DIMINISHES IS THE MARKER'S OWN BUSINESS (see
         // save-rolls.js `applyFireDotState`). Default — and the answer for every marker written before
         // this field existed — is the halving ladder this tick has always applied: 1, then ½, then ¼.
         // A marker seeded from a round that prints a FLAT figure holds its multiplier at 1 instead.
         const flat = fs.flat === true;
+        // ⭐ A LADDER MARKER (combat/flame.js) burns its rungs in order — the first rung is this turn's own dice
+        // and the multiplier never enters; the rest ride on to the next turn (`surviving` below).
+        const ladder = Array.isArray(fs.ladder) ? fs.ladder.filter(Boolean) : [];
+        const formula = ladder.length ? ladder[0] : (fs.formula || "1d6");
         if (!location || turnsLeft <= 0) continue;
         let rolled = 0;
         let roll = null;
         try {
-          roll = await new Roll(formula || "1d6").evaluate();
-          rolled = Math.floor((Number(roll.total) || 0) * mult);
+          roll = await new Roll(formula).evaluate();
+          rolled = Math.floor((Number(roll.total) || 0) * (ladder.length ? 1 : mult));
         } catch {
           rolled = Math.max(1, Math.floor(mult));
+        }
+        // ⭐ A FLAMETHROWER'S BURN UNDER THE "through armour" SETTING (flameBurnArmor, user ruling 2026-10-31):
+        // this turn's dice meet the flame armour rule — hard layers protect normally, soft only above 15 SP —
+        // before the body's toughness; a turn the armour holds entirely burns nothing and asks no save. Under
+        // the default the burn bypasses armour as every burn tick always has.
+        const flameHeld = fs.flame === true && flameBurnArmorMode() === "armor" ? flameArmorSP(actor, location) : 0;
+        if (flameHeld > 0) rolled = Math.max(0, rolled - flameHeld);
+        const nextRungs = ladder.slice(1);
+        const carry = () => surviving.push({ ...fs, turnsLeft: turnsLeft - 1, formula: nextRungs[0] ?? fs.formula, mult: flat ? mult : mult / 2, flat, ladder: nextRungs, flame: fs.flame === true });
+        if (flameHeld > 0 && rolled <= 0) {
+          if (roll) {
+            await roll.toMessage({
+              speaker: ChatMessage.getSpeaker({ actor }),
+              flavor: localizeParam("FlameBurnHeldFlavor", { name: actor.name, location, sp: flameHeld, turns: turnsLeft - 1 }),
+            });
+          }
+          if (turnsLeft - 1 > 0) carry();
+          else await postSavePromptCard({ body: localizeParam("FireExpiredBody", { name: actor.name, location }), speaker: ChatMessage.getSpeaker({ actor }) });
+          continue;
         }
         // Floored at 1 like a penetrating hit (applyBTM semantics): a burn still stings.
         const dmg = Math.max(1, rolled - fireBtm);        // flesh HP (BTM applies to the body)
@@ -2280,7 +2320,7 @@ async function _runOverTimeTick(combat) {
         if (roll) {
           await roll.toMessage({
             speaker: ChatMessage.getSpeaker({ actor }),
-            flavor: `🔥 Fire DOT — ${actor.name} burns at ${location}: ${dmg} dmg (after BTM ${fireBtm}; ${turnsLeft} turn${turnsLeft !== 1 ? "s" : ""} left)`,
+            flavor: `🔥 Fire DOT — ${actor.name} burns at ${location}: ${dmg} dmg (after BTM ${fireBtm}${flameHeld > 0 ? `, armour ${flameHeld}` : ""}; ${turnsLeft} turn${turnsLeft !== 1 ? "s" : ""} left)`,
           });
         }
         // Route through the shared seam: a burning cyberlimb takes structural SDP damage pre-BTM (no
@@ -2305,7 +2345,7 @@ async function _runOverTimeTick(combat) {
             speaker: ChatMessage.getSpeaker({ actor }),
           });
         } else {
-          surviving.push({ location, turnsLeft: newTurnsLeft, formula, mult: flat ? mult : mult / 2, flat });
+          carry();
         }
       }
       // The burn's own end of the same mirror (see the acid branch above): `burning` comes off when the
@@ -2936,9 +2976,19 @@ export async function _postWoundSavePrompts(actor, tok, batch = null) {
  * ignores it (they always did), so nothing downstream changes by carrying the rows beside it. */
 async function _applyAreaHitToToken(tok, dmg, payload = {}, severityBatch = null, coverSP = 0) {
   const { ap, edged, mono, armorMultSoft, armorMultHard, penDamageMult, weaponName,
-          stunSaveOnHit, stunSaveMod, dotEnabled, dotTurns, dotType, dotDamageFormula, dotFlat, overTime } = payload;
+          stunSaveOnHit, stunSaveMod, dotEnabled, dotTurns, dotType, dotDamageFormula, dotFlat, overTime,
+          flame, flameHitAreas } = payload;
   if (!tok?.actor || dmg <= 0) return { total: 0, hits: [] };
   const loc = (await rollLocation(tok.actor, null)).areaHit;
+  // ⭐ A FLAME SPLASH (combat/flame.js; Core p.110, user rulings 2026-10-31) — a swept strip's per-figure hit. The
+  // Dragon's several areas each get their own location and an even share of the roll (larger first — the formula was
+  // rolled as a total, there are no faces to deal out); the armour rule in the apply below is the flame one (soft ≤15
+  // counts for nothing, hard protects normally, the type is "fire" so a fire-rated garment answers with its rating);
+  // every soft layer the splash touched then loses 2 whatever the armour mode; and the rider marks the burn so it
+  // ignites whether or not the splash got through (save-rolls.js `always`).
+  const isFlame = flame === true;
+  let areaDamages = { [loc]: [{ damage: dmg }] };
+  if (isFlame && Number(flameHitAreas) > 1) areaDamages = await splitFlameHitAreas(areaDamages, flameHitAreas, tok.actor);
   // ⭐ THE IMPACT AUDIO, ONCE PER ROUND — NOT ONCE ON ARRIVAL AND AGAIN ON CONFIRM. When the pattern
   // flow owns this payload, the presentation rail sounds the figures the corridor caught at the moment
   // the shot ARRIVES; the apply that follows the GM's confirm would otherwise sound each of them a
@@ -2949,7 +2999,9 @@ async function _applyAreaHitToToken(tok, dmg, payload = {}, severityBatch = null
   const railSounded = patternFlowOwns(payload) && combatFxEnabled();
   const hits = await applyAreaDamages({
     target:        tok.actor,
-    areaDamages:   { [loc]: [{ damage: dmg }] },
+    areaDamages,
+    damageType:    isFlame ? "fire" : "",
+    flame:         isFlame,
     ap:            Boolean(ap),
     edged:         Boolean(edged),
     mono:          Boolean(mono),
@@ -2971,6 +3023,8 @@ async function _applyAreaHitToToken(tok, dmg, payload = {}, severityBatch = null
     // corridor, shares the caller's ledger and the caller closes it.
     severityBatch: isSeverityBatch(severityBatch) ? severityBatch : null,
   });
+  // The flame rule's own wear, independent of the armour-mode gate that governs ordinary wear (combat/flame.js).
+  if (isFlame) for (const h of hits) await ablateFlameSoftLayers(tok.actor, h.location);
   // The rider payload, in the shape both helpers read (save-rolls.js). Built from this call's own
   // arguments so nothing here has to know which flow handed them over.
   const rider = { stunSaveOnHit: Boolean(stunSaveOnHit), stunSaveMod: Number(stunSaveMod ?? 0),
@@ -2983,6 +3037,8 @@ async function _applyAreaHitToToken(tok, dmg, payload = {}, severityBatch = null
                   dotFlat: Boolean(dotFlat),
                   // The weapon's own over-time rows (2026-09-19) travel with the round's statement.
                   overTime: Array.isArray(overTime) ? overTime : [],
+                  // A flame splash ignites regardless of penetration (combat/flame.js → save-rolls.js `always`).
+                  flame: isFlame,
                   weaponName: String(weaponName || "") };
   // A shock rider counts only where the round got through and did not land in a limb's own structure —
   // the same reading the single-target flow applies (RAW: no shock through a cyberlimb).
@@ -3882,6 +3938,26 @@ function _hookSpread() {
 }
 
 /**
+ * THE FLAMETHROWER'S SWEEP (Core p.110: *"Flamethrowers are much like other area effect weapons, with one difference;
+ * they can be 'swept' between two points… Anything caught in the sweep between the two points is ignited"*; user
+ * rulings 2026-10-31, combat/flame.js). The shooter clicked two points before the roll (spread-placement.js
+ * armFlameSweep) and the seam carried them; the strip between them is planted and resolved by the pattern flow's own
+ * plant and confirm — same region, same card, same two buttons, same relay — with the flame's own rules folded in at
+ * the one hit site (`_applyAreaHitToToken`). Mirrors `_hookSpread` above: the primary GM session places, everyone
+ * else relays the payload to it over the same `spreadFired` channel.
+ *
+ * ⛔ THE GATE IS `payloadIsFlameSweep`, the identical call `_hookWeaponFired` stands down on — the two are one
+ * either/or, like the pattern's pair above it.
+ */
+function _hookFlameSweep() {
+  Hooks.on("cyberpunk2020.weaponFired", async (payload) => {
+    if (!payloadIsFlameSweep(payload)) return;
+    if (isPrimaryGMSession()) await _placeSpreadZone(payload);
+    else game.socket.emit("module.cp2020-augmented", { type: "spreadFired", payload });
+  });
+}
+
+/**
  * Half the width, in metres, of whatever figure is standing on a point — 0 when the point is bare ground.
  *
  * ⭐ THE OVERSHOOT RULE, third reader. A corridor that ends exactly on a figure's centre puts that
@@ -3981,6 +4057,10 @@ export async function _placeSpreadZone(payload) {
     // the rounds the rail draws and the cover ray all leave the same point even if the figure was
     // nudged between the aim and the roll. Everything else is the shooter's.
     const declared = declaredSpreadAim(payload);
+    // ⭐ THE THIRD SHAPE THIS PLANT KNOWS (2026-10-31): a flamethrower's SWEEP — two points on the ground, from the
+    // shooter's own gesture (combat/flame.js declaredFlameSweep). Read through the same predicate the single-target
+    // road stood down on, so the strip is planted for exactly the payloads nothing else resolved.
+    const sweep = payloadIsFlameSweep(payload) ? declaredFlameSweep(payload) : null;
     const widths = {
       short: payload.spreadWidthShort, medium: payload.spreadWidthMedium, long: payload.spreadWidthLong,
     };
@@ -3992,10 +4072,68 @@ export async function _placeSpreadZone(payload) {
     // a weapon with no range recorded — the ladder falls back to its compat edges (lookups.js).
     const rangeM = payload.spreadRangeM;
     let band, lengthM, widthM, angleDeg;
+    // WHERE THE PLANTED SHAPE'S AXIS STARTS: the muzzle for a corridor, the sweep's own first point for a strip. The
+    // cover rays still leave the SHOOTER (originX/originY in the flags), because that is where the jet comes from.
+    let axisX = ox, axisY = oy;
     // What the roll said, and — when it said MISS — where the shell actually went. Both stay null on
     // an undeclared corridor and on a payload that carries no roll, and the card prints neither.
     let outcome = null, scatter = null;
-    if (declared) {
+    if (sweep) {
+      // ⭐ THE FLAMETHROWER'S SWEEP (Core p.110; user rulings 2026-10-31, combat/flame.js): a STRIP between the two
+      // points the shooter clicked, stated about the GROUND like a designated point and unlike the corridor — the
+      // ground the flame crossed does not move because the shooter did. Its width is the weapon's own (p.99 Area
+      // Effect Table), its length whatever the shooter drew within the weapon's reach (the gesture held both ends).
+      let { ax, ay, bx, by } = sweep;
+      widthM = Math.max(SPREAD_MIN_WIDTH_M, sweep.widthM);
+      // ⭐ A MISS GOES TO THE GRENADE TABLE AS PRINTED (p.110: *"Missed rolls refer to the Grenade table"*; the ruling:
+      // no clamping rule invented for it, so `sceneRect` is deliberately not passed). The sweep's CENTRE drifts by the
+      // two faces the seam rolled (the same carried-faces contract as the corridor below), and BOTH points move by that
+      // one drift — the strip keeps its length, width and direction, because a jet swung a few metres wide of where
+      // it was meant to go is the same jet.
+      outcome = spreadAttackOutcome(payload);
+      if (outcome && !outcome.hit) {
+        const carried = payload?.spreadScatter ?? null;
+        const dirFace = Number(carried?.dirFace), distFace = Number(carried?.distFace);
+        const haveCarried = Number.isFinite(dirFace) && Number.isFinite(distFace);
+        const dirTotal = haveCarried ? dirFace : (await new Roll("1d10").evaluate()).total;
+        const distTotal = haveCarried ? distFace : (await new Roll("1d10").evaluate()).total;
+        const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+        const landed = scatterLandedPoint({
+          aimedX: cx, aimedY: cy, pixelsPerMeter: metersToPixels(scene, 1) || 1,
+          dirFace: dirTotal, distFace: distTotal, sceneRect: null,
+        });
+        const dx = landed.x - cx, dy = landed.y - cy;
+        ax += dx; ay += dy; bx += dx; by += dy;
+        scatter = { dirFace: landed.dirFace, dirName: landed.dirName, driftM: landed.driftM, rolledDriftM: landed.rolledDriftM, clamped: false };
+      }
+      // ⭐ THE OVERSHOOT RULE, AT BOTH ENDS (the corridor's `_halfTokenWidthAtM` note, for the same reason): a shooter
+      // naturally clicks ON the figures at either end of the sweep, which would put those centres exactly on the
+      // strip's end edges and leave their containment to a floating-point comparison. Each end is pushed outward by
+      // half the width of whatever stands on it — measured AFTER any scatter, against the point the strip actually
+      // ends on — so the figure clicked on is unambiguously inside and no further square is reached.
+      {
+        const lenRaw = Math.hypot(bx - ax, by - ay);
+        const rad = lenRaw > 0 ? Math.atan2(by - ay, bx - ax) : Math.atan2(ay - oy, ax - ox);
+        const ux = Number.isFinite(rad) ? Math.cos(rad) : 1, uy = Number.isFinite(rad) ? Math.sin(rad) : 0;
+        const aOver = metersToPixels(scene, _halfTokenWidthAtM(scene, ax, ay, gridSize));
+        const bOver = metersToPixels(scene, _halfTokenWidthAtM(scene, bx, by, gridSize));
+        ax -= ux * aOver; ay -= uy * aOver; bx += ux * bOver; by += uy * bOver;
+      }
+      // The strip's own geometry, from its two points: a strip shorter than it is wide is extended along its axis (the
+      // gesture already does this; a hand-built record gets the same floor), and the axis of two coincident points
+      // faces away from the shooter.
+      const lenPx = Math.hypot(bx - ax, by - ay);
+      lengthM = Math.max(widthM, pixelsToMeters(scene, lenPx));
+      angleDeg = lenPx > 0 ? (Math.atan2(by - ay, bx - ax) * 180) / Math.PI : (Math.atan2(ay - oy, ax - ox) * 180) / Math.PI;
+      if (!Number.isFinite(angleDeg)) angleDeg = 0;
+      axisX = ax; axisY = ay;
+      // The card's band is the RANGE band of the strip's centre from the shooter — the one the window was pre-filled
+      // from (actor-sheet.js reads aim-placement.js aimPointRangeBand; one ladder, combat/rangefinding.js). A payload
+      // that names no range falls to Medium, as the undeclared corridor below does for a shot that names no distance.
+      const distM = pixelsToMeters(scene, Math.hypot((ax + bx) / 2 - ox, (ay + by) / 2 - oy));
+      const category = Number(rangeM) > 0 ? getRangeCategory(distM, Number(rangeM)) : RANGE_CATEGORIES.MEDIUM;
+      band = localize(RANGE_CAT_LABEL_KEY[category] ?? "RangeCatMedium");
+    } else if (declared) {
       angleDeg = declared.angleDeg;
       lengthM = declared.lengthM;
       widthM = declared.widthM;
@@ -4099,9 +4237,16 @@ export async function _placeSpreadZone(payload) {
       band = spec.band;
       widthM = spec.widthM;
     }
-    const dmgFormula = spreadBandDamage(band, {
-      short: payload.spreadDamageShort, medium: payload.spreadDamageMedium, long: payload.spreadDamageLong,
-    });
+    // ⭐ A SWEEP DOES THE WEAPON'S OWN DAMAGE — the flamethrower's printed roll (the F-253's 2D10, p.110), carried on the
+    // payload from the trigger pull (seam-shim.js `weaponDamage`) with the weapon document itself as the fallback for a
+    // payload assembled without it. The shotgun table's banded damage does not apply: there is no such table for a jet.
+    const dmgFormula = sweep
+      ? (String(payload.weaponDamage ?? "").trim()
+         || String(resolveFiredWeapon(payload, actorForPayload(payload))?._getWeaponSystem?.()?.damage ?? "").trim())
+      : spreadBandDamage(band, {
+          short: payload.spreadDamageShort, medium: payload.spreadDamageMedium, long: payload.spreadDamageLong,
+        });
+    if (sweep && !dmgFormula) { console.warn("CP2020 | flame sweep: the weapon names no damage formula; nothing planted", payload); return; }
 
     // ⭐ ONE PATTERN, N SHELLS. No autoshotgun rule exists in the Core read, so RAW is that each shell
     // fires its own pattern — and N patterns aimed identically ARE one pattern resolved N times. The
@@ -4120,10 +4265,15 @@ export async function _placeSpreadZone(payload) {
     // ghost, in combat/spread-placement.js) and lives on the canvas only for the length of the shot.
     const handle = await createArea(scene, {
       kind: "ray",
-      x: ox, y: oy, dirDeg: angleDeg, lengthM, widthM,
+      x: axisX, y: axisY, dirDeg: angleDeg, lengthM, widthM,
       color: SPREAD_ZONE_LOOK.fillColor, borderColor: SPREAD_ZONE_LOOK.outlineColor,
       flags: {
         isSpreadZone: true, dmgFormula, band, attackerId, originX: ox, originY: oy, shells,
+        // ⭐ A FLAMETHROWER'S SWEEP (combat/flame.js), recorded for the confirm because the strip OUTLIVES the payload:
+        // the flame armour rule and wear, the Dragon's areas, and where the strip's own axis starts (its first point —
+        // the cover rays above still leave the shooter). A pattern records false / 1 / its muzzle here.
+        flameSweep: !!sweep, flame: !!sweep, flameHitAreas: sweep ? Math.max(1, Math.floor(Number(payload.flameHitAreas) || 1)) : 1,
+        axisX, axisY,
         // ⭐ WHOSE CLIENT PULLED THE TRIGGER — a USER id, and deliberately not the attacker ACTOR id
         // beside it. The ruling on who may resolve a pattern names people, not characters: the firer's
         // own user plus the two elevated roles. `attackerId` cannot answer that question — an actor can
@@ -4239,13 +4389,14 @@ export async function _placeSpreadZone(payload) {
     // cloud's card (written out at _placeGasCloud). `attackerId` above is untouched: the PATTERN still
     // records the base actor's id in its flags, which is what the confirm path reads back.
     const speaker = ChatMessage.getSpeaker({ actor: firingActorOf(payload) ?? undefined });
-    if (declared) {
+    // A sweep is always declared — the shooter drew both of its points — so it takes the declared corridor's exit.
+    if (declared || sweep) {
       await presentationSettled(payload);
       // The region is still on the scene and stays there until the card is resolved — the reader is
       // being asked about a corridor they can see, and NEITHER expiry clock will take it away from
       // them while the card is unresolved (_spreadZoneCardPending). A pattern nobody has dealt with is
       // a decision still owed, not litter; the two ways it ends are the card's two buttons.
-      await _postSpreadResolutionCard(handle, { weaponName, band, widthM, dmgFormula, shells, speaker, outcome, scatter });
+      await _postSpreadResolutionCard(handle, { weaponName, band, widthM, dmgFormula, shells, speaker, outcome, scatter, flame: sweep ? { lengthM, widthM } : null });
       return;
     }
 
@@ -4463,8 +4614,11 @@ function _spreadCoverCrossings(handle, originX, originY, hit) {
   };
   for (const e of hit ?? []) if (e.soaked) take(e.row);
   try {
-    const end = _spreadAxisEnd(scene, f, originX, originY);
-    for (const r of valuedCoverAlong(scene, { x: originX, y: originY }, end)) take(r);
+    // The axis starts where the planted shape does — the muzzle for a corridor; a sweep's own first point (flags
+    // axisX/axisY, combat/flame.js), since the STRIP, not the jet's flight to it, is what the book says is swept.
+    const start = { x: Number(f.axisX ?? originX), y: Number(f.axisY ?? originY) };
+    const end = _spreadAxisEnd(scene, f, start.x, start.y);
+    for (const r of valuedCoverAlong(scene, start, end)) take(r);
   } catch (err) { console.warn("CP2020 | pattern axis cover scan failed", err); }
   return out;
 }
@@ -4490,7 +4644,7 @@ function _spreadRowName(tok) {
  * the button is pressed, so a figure who walks in or out between the two is resolved as it stands then.
  * That is deliberate — the region is on the table for exactly that reason.
  */
-async function _postSpreadResolutionCard(handle, { weaponName, band, widthM, dmgFormula, shells, speaker, outcome = null, scatter = null }) {
+async function _postSpreadResolutionCard(handle, { weaponName, band, widthM, dmgFormula, shells, speaker, outcome = null, scatter = null, flame = null }) {
   const { originX, originY, hit, covered } = _spreadPatternOccupants(handle);
   // Status is assembled in JS and passed as a localized param (the GasCloudPenaltyClause pattern), so the
   // template stays one declarative row shape rather than branching per figure.
@@ -4537,10 +4691,15 @@ async function _postSpreadResolutionCard(handle, { weaponName, band, widthM, dmg
         ? localizeParam("SpreadScatterLine", { dir: tryLocalize(scatter.dirName), dist: scatter.driftM })
         : localize("SpreadScatterNoDrift"))
     : "";
+  // A swept flamethrower states its strip in the strip's own terms (combat/flame.js) — pre-localized like the lines
+  // above it, and empty for every shot pattern, which keeps that card byte-identical.
+  const flameLine = flame
+    ? localizeParam("FlameSweepSummary", { length: Math.round((Number(flame.lengthM) || 0) * 10) / 10, width: flame.widthM, band, dmg: dmgFormula })
+    : "";
   const content = await renderChatCard("spread-resolution.hbs", {
     weaponName, band, widthM, dmgFormula, shells, multiShell: shells > 1,
     templateId: handle.doc.id, rows, anyRows: rows.length > 0,
-    rollLine, scatterLine, coverLines, anyCoverLines: coverLines.length > 0,
+    rollLine, scatterLine, coverLines, anyCoverLines: coverLines.length > 0, flameLine,
   });
   const message = await ChatMessage.create({ content, speaker });
   await _stampPatternCardId(handle, message);
@@ -4588,7 +4747,7 @@ export async function _confirmSpreadZone(templateId, requestedBy = "") {
   // one question (containment, minus the attacker, minus whatever cover exempts).
   const { originX, originY, hit } = _spreadPatternOccupants(handle);
 
-  const weaponName = localizeParam("WpnVariantSpread", { name: f.weaponName ?? localize("WpnShotgun") });
+  const weaponName = localizeParam(f.flameSweep ? "WpnVariantSweep" : "WpnVariantSpread", { name: f.weaponName ?? localize("WpnShotgun") });
 
   // ⭐ THE BARRIERS ARE RESOLVED FIRST, and that ordering is load-bearing. Each crossed object gets one
   // ledger (cover.js resolveAreaCoverChew), which produces the per-shell SP the figures behind it then
@@ -4684,13 +4843,15 @@ export async function _confirmSpreadZone(templateId, requestedBy = "") {
   if (rows.length) {
     const resultCard = await (foundry?.applications?.handlebars?.renderTemplate ?? renderTemplate)(
       "modules/cp2020-augmented/templates/chat/spread-result.hbs",
-      { weaponName: f.weaponName ?? localize("WpnShotgun"), band: f.band, shells, multiShell: shells > 1, dmgFormula: f.dmgFormula, rows }
+      { weaponName: f.weaponName ?? localize("WpnShotgun"), band: f.band, shells, multiShell: shells > 1, dmgFormula: f.dmgFormula, rows,
+        // a swept flamethrower's card says what the strip did in the strip's own terms (combat/flame.js)
+        flameLine: f.flameSweep ? localizeParam("FlameSweepResultSummary", { length: Math.round((Number(f.lengthM) || 0) * 10) / 10, dmg: f.dmgFormula }) : "" }
     );
     await ChatMessage.create({ content: resultCard });
   } else if (!chewPlan.size) {
     // "Nothing happened" is only true when the corridor also charged no barrier — a shot that caught
     // nobody but put a door down has its own chew card and must not be reported as a wasted shell.
-    ui.notifications.info(localize("NoTokensInSpread"));
+    ui.notifications.info(localize(f.flameSweep ? "NoTokensInSweep" : "NoTokensInSpread"));
   }
 
   // THE FIRES A BURNING LOAD LEAVES ALONG THE PATH — scattered inside the pattern, not put on one
@@ -4717,7 +4878,8 @@ export async function _confirmSpreadZone(templateId, requestedBy = "") {
     // Seeded off the pattern's own recorded facts, so every client that computes this agrees and a
     // keeper can compute it twice — the reasoning is at seededRng in fx/effects.js.
     fxPatternGroundFire({
-      x: originX, y: originY, dirDeg: Number(f.dirDeg) || 0,
+      // from the planted shape's own axis start — a sweep's first point, a corridor's muzzle (flags axisX/axisY)
+      x: Number(f.axisX ?? originX), y: Number(f.axisY ?? originY), dirDeg: Number(f.dirDeg) || 0,
       lengthPx: (Number(f.lengthM) || 0) * pxPerM, widthPx: (Number(f.widthM) || 0) * pxPerM,
       seed: fxSeedOf(f.attackerId, f.createdAt, shells, f.band, f.dmgFormula),
     }).catch((err) => console.warn("CP2020 | spread ground fire failed:", err));
@@ -5332,6 +5494,8 @@ function _hookSocketRelay() {
           if (data.ablate && data.armorMode === ARMOR_MODES.FULL && hit.btmResult > 0) {
             await ablateLocationOnce(target, hit.location, data.damageType);
           }
+          // A flame splash wears every soft layer it touched by 2, whatever the armour mode (combat/flame.js).
+          if (data.flame === true) await ablateFlameSoftLayers(target, hit.location);
         }
         await closeSeverityBatch(severity);
 

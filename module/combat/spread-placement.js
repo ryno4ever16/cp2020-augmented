@@ -395,6 +395,186 @@ export async function armSpreadPreview({ shooterToken, weaponName = "", widths =
   return done;
 }
 
+/**
+ * THE FLAMETHROWER'S SWEEP — two points instead of a corridor (Core p.110: *"they can be 'swept' between two points…
+ * Anything caught in the sweep between the two points is ignited"*; user rulings 2026-10-31, combat/flame.js).
+ *
+ * The gesture: the first click places the START of the sweep, the second its END; the strip between them is the
+ * weapon's own width (p.99 Area Effect Table: 2 m, the cyberlimb flamer's 1 m) and is drawn while the end is aimed.
+ * Right click or Esc at either step cancels the shot. ⭐ THE WEAPON'S RANGE IS A WALL TWICE OVER (the ruling: *"length
+ * capped at range"*): each point is held within the weapon's reach of the shooter — a click beyond it is pulled back
+ * along its own line and the readout says so — and the strip can be no longer than that reach, so a sweep never
+ * covers more ground than the jet can. A sweep shorter than it is wide is extended to its width along its own axis
+ * (two clicks on one spot are still a splash the width of the jet, not a line nobody can stand in).
+ *
+ * Resolves the strip in SCENE PIXELS — `ax,ay` → `bx,by` are stated about the GROUND, like a designated point and
+ * unlike the corridor (an angle off the shooter): the ground the flame crossed does not move because the shooter did.
+ * The centre rides along for the window's range pre-fill (the distance to it is the shot's band).
+ *
+ * Same client-local machinery as the corridor preview above — world-space PIXI ghost, DOM readout, window-level
+ * capture listeners, the canvasTearDown net, one live gesture at a time — and like it this SPENDS NOTHING: it is
+ * armed before any roll.
+ *
+ * @param {object} opts
+ * @param {object} opts.shooterToken  the figure the jet leaves — both points are held within range of it
+ * @param {string} [opts.weaponName]  named in the notification
+ * @param {number} [opts.widthM]      the strip's width in metres (the weapon's `flameWidthM`)
+ * @param {number} [opts.rangeM]      the weapon's own range in metres — the wall; absent, there is none
+ * @returns {Promise<object|null>} `{sceneId, ax, ay, bx, by, widthM, lengthM, centerX, centerY, declaredAt}`, or null
+ *   when the shooter cancelled
+ */
+export async function armFlameSweep({ shooterToken, weaponName = "", widthM = 2, rangeM = null } = {}) {
+  _ensureTearDownHook();
+  if (_active) { try { _active.cancel(); } catch (_e) { /* ignore */ } }
+  if (!canvas?.ready || !canvas.scene || !shooterToken) {
+    ui.notifications?.warn?.(localize("FlameSweepNoToken"));
+    return null;
+  }
+  const scene = canvas.scene;
+  const origin = { x: shooterToken.center?.x ?? shooterToken.x, y: shooterToken.center?.y ?? shooterToken.y };
+  if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
+    ui.notifications?.warn?.(localize("FlameSweepNoToken"));
+    return null;
+  }
+  const stripWidthM = Math.max(SPREAD_MIN_WIDTH_M, Number(widthM) || 0);
+  const capM = Number(rangeM) > 0 ? Number(rangeM) : null;
+  const capPx = capM === null ? null : metersToPixels(scene, capM);
+
+  /** Hold a point within `limitPx` of `from` along its own line; says whether it had to be pulled back. */
+  const holdWithin = (from, p, limitPx) => {
+    if (limitPx === null) return { x: p.x, y: p.y, pinned: false };
+    const d = Math.hypot(p.x - from.x, p.y - from.y);
+    if (d <= limitPx || d === 0) return { x: p.x, y: p.y, pinned: false };
+    const k = limitPx / d;
+    return { x: from.x + (p.x - from.x) * k, y: from.y + (p.y - from.y) * k, pinned: true };
+  };
+
+  const state = { start: null, cursor: { ...origin }, lastClientX: window.innerWidth / 2, lastClientY: window.innerHeight / 2 };
+  const graphics = new PIXI.Graphics();
+  graphics.eventMode = "none";
+  canvas.stage.addChild(graphics);
+  const readout = document.createElement("div");
+  readout.className = "cp-spread-preview-readout";
+  document.body.appendChild(readout);
+  const fillColor = Number(foundry.utils.Color.from(SPREAD_ZONE_LOOK.fillColor));
+  const lineColor = Number(foundry.utils.Color.from(SPREAD_ZONE_LOOK.outlineColor));
+
+  /** The strip the cursor describes once a start is placed — the ONE derivation the ghost, the readout and the
+   *  confirm all read. The end is held within the weapon's reach of the SHOOTER, then within that reach of the START
+   *  (the length cap); a strip shorter than its width is extended along its axis — the shooter→start line when the
+   *  two points coincide, so a double-click on one spot still faces away from the shooter. */
+  const stripNow = () => {
+    const a = state.start;
+    const held = holdWithin(origin, state.cursor, capPx);
+    const b = holdWithin(a, held, capPx);
+    let lengthPx = Math.hypot(b.x - a.x, b.y - a.y);
+    let angleRad = lengthPx > 0 ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - origin.y, a.x - origin.x);
+    if (!Number.isFinite(angleRad)) angleRad = 0;
+    lengthPx = Math.max(lengthPx, metersToPixels(scene, stripWidthM));
+    const end = { x: a.x + Math.cos(angleRad) * lengthPx, y: a.y + Math.sin(angleRad) * lengthPx };
+    return { a, b: end, angleDeg: (angleRad * 180) / Math.PI, lengthPx, lengthM: pixelsToMeters(scene, lengthPx), pinned: held.pinned || b.pinned };
+  };
+
+  const redraw = () => {
+    const widthPx = metersToPixels(scene, stripWidthM);
+    const pinnedMark = localizeParam("FlameSweepPinned", { range: capM });
+    if (!state.start) {
+      // Before the start is placed: a disc the width of the jet under the (held) cursor — the splash about to be put down.
+      const p = holdWithin(origin, state.cursor, capPx);
+      graphics.clear();
+      if (typeof graphics.beginFill === "function") {
+        graphics.beginFill(fillColor, SPREAD_PREVIEW_FILL_ALPHA);
+        graphics.lineStyle(SPREAD_ZONE_LOOK.outlineWidth, lineColor, 0.9);
+        graphics.drawCircle(p.x, p.y, widthPx / 2);
+        graphics.endFill();
+      } else {
+        graphics.circle(p.x, p.y, widthPx / 2);
+        graphics.fill({ color: fillColor, alpha: SPREAD_PREVIEW_FILL_ALPHA });
+        graphics.stroke({ width: SPREAD_ZONE_LOOK.outlineWidth, color: lineColor, alpha: 0.9 });
+      }
+      const distM = Math.round(pixelsToMeters(scene, Math.hypot(p.x - origin.x, p.y - origin.y)) * 10) / 10;
+      const line = localizeParam("FlameSweepReadoutStart", { dist: distM, width: stripWidthM });
+      readout.textContent = p.pinned ? `${line} ${pinnedMark}` : line;
+    } else {
+      const s = stripNow();
+      const shape = rayPolygonShape(s.a.x, s.a.y, s.angleDeg, s.lengthPx, widthPx);
+      _drawCorridor(graphics, shape.points, fillColor, lineColor);
+      const line = localizeParam("FlameSweepReadout", { length: Math.round(s.lengthM * 10) / 10, width: stripWidthM });
+      readout.textContent = s.pinned ? `${line} ${pinnedMark}` : line;
+    }
+    readout.style.left = `${state.lastClientX + 16}px`;
+    readout.style.top = `${state.lastClientY + 16}px`;
+  };
+
+  const onMove = (ev) => {
+    state.lastClientX = ev.clientX;
+    state.lastClientY = ev.clientY;
+    state.cursor = _clientToWorld(ev.clientX, ev.clientY);
+    redraw();
+  };
+  const onDown = (ev) => {
+    if (!_isCanvasEvent(ev)) return;         // clicks on open UI move/close windows, never the aim
+    if (ev.button === 2) { ev.preventDefault(); ev.stopPropagation(); cancel(); return; }
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!state.start) {
+      const p = holdWithin(origin, state.cursor, capPx);
+      state.start = { x: p.x, y: p.y };
+      redraw();
+      return;
+    }
+    confirm();
+  };
+  const onContext = (ev) => { if (_isCanvasEvent(ev)) { ev.preventDefault(); ev.stopPropagation(); } };
+  const onKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
+  const removeListeners = () => {
+    window.removeEventListener("pointermove", onMove, true);
+    window.removeEventListener("pointerdown", onDown, true);
+    window.removeEventListener("contextmenu", onContext, true);
+    window.removeEventListener("keydown", onKey, true);
+  };
+
+  let settle = null;
+  const done = new Promise((resolve) => { settle = resolve; });
+  const teardown = () => {
+    removeListeners();
+    try { graphics.parent?.removeChild(graphics); } catch (_e) { /* already detached */ }
+    try { graphics.destroy(); } catch (_e) { /* already destroyed */ }
+    try { readout.remove(); } catch (_e) { /* already gone */ }
+    if (_active === handle) _active = null;
+  };
+  const cancel = () => {
+    if (!settle) return;
+    const resolve = settle; settle = null;
+    teardown();
+    resolve(null);                 // a cancelled aim is a cancelled SHOT — nothing is spent
+  };
+  const confirm = () => {
+    if (!settle) return;
+    const resolve = settle; settle = null;
+    const s = stripNow();
+    teardown();
+    resolve({
+      sceneId: scene.id,
+      ax: s.a.x, ay: s.a.y, bx: s.b.x, by: s.b.y,
+      widthM: stripWidthM, lengthM: s.lengthM,
+      centerX: (s.a.x + s.b.x) / 2, centerY: (s.a.y + s.b.y) / 2,
+      declaredAt: Date.now(),
+    });
+  };
+
+  const handle = { cancel, teardown };
+  _active = handle;
+  window.addEventListener("pointermove", onMove, true);
+  window.addEventListener("pointerdown", onDown, true);
+  window.addEventListener("contextmenu", onContext, true);
+  window.addEventListener("keydown", onKey, true);
+  ui.notifications?.info?.(localizeParam("FlameSweepArmedFor", { name: weaponName, width: stripWidthM }));
+  redraw();
+  return done;
+}
+
 /** Cancel any live preview (exported for teardown / tests). Its promise settles as a cancel. */
 export function cancelSpreadPreview() {
   try { _active?.cancel(); } catch (_e) { /* ignore */ }

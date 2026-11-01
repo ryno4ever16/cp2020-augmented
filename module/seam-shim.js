@@ -30,6 +30,7 @@ import { getWeaponLongRange } from "./combat/rangefinding.js";
 import { rangedFumbleClassFrom } from "./combat/fumble-outcome.js";
 import { buildAttackContext, attackBreakdownRows, injectAttackBreakdown } from "./combat/attack-breakdown.js";
 import { liftFumbleBlock } from "./combat/fire-card-shape.js";
+import { isFlameWeapon, flameProfileFields } from "./combat/flame.js";
 import { skillItemFor } from "./martial/martial.js";
 
 const SCOPE = "cp2020-augmented";
@@ -230,12 +231,16 @@ const AMMO_EFFECT_FIELDS = [
  *  itself (melee `edged`). Only defined fields are copied → the engine applies its own defaults for the
  *  rest. Pure-ish read; safe when there's no ammo (returns whatever the weapon provides, else {}). */
 export function ammoEffectFields(weapon) {
-  const out = {};
+  let out = {};
   const ammoSys = weapon?.actor?.items?.get?.(weapon?.system?.ammoItemId)?.system;
   for (const sys of [ammoSys, weapon?.system]) {
     if (!sys) continue;
     for (const k of AMMO_EFFECT_FIELDS) if (out[k] === undefined && sys[k] !== undefined) out[k] = sys[k];
   }
+  // ⭐ A FLAME WEAPON FIRES NAPALM WHATEVER ITS FUEL ITEM SAYS (user ruling 2026-10-31, combat/flame.js): the load
+  // fields read off the fuel above are dropped — an old fuel item carrying AP or Standard is no different from a
+  // fresh one — and the weapon's own flame statement (its ladder row, its width, its hit areas) takes their place.
+  if (isFlameWeapon(weapon)) out = flameProfileFields(weapon, out);
   // ⚠ THE CARTRIDGE IS RECORDED UNDER TWO DIFFERENT NAMES, and the plain copy above only ever finds
   // one of them. An AMMO item stores the round it IS in `caliber`; a WEAPON stores the round it TAKES
   // in `ammoType` — the base system's own field, and the only one its weapon schema has (`caliber` on
@@ -243,7 +248,8 @@ export function ammoEffectFields(weapon) {
   // nothing anywhere else, so without this line a shell fired without a distinct ammo item — free
   // fire, or a weapon never reloaded — reports no cartridge at all and throws no pattern.
   if (!String(out.caliber ?? "").trim()) {
-    const weaponCaliber = String(weapon?.system?.ammoType ?? "").trim();
+    // A cyberweapon keeps its weapon block nested (CyberWorkType.Weapon) — the base's own accessor reads both.
+    const weaponCaliber = String(weapon?.system?.ammoType ?? weapon?._getWeaponSystem?.()?.ammoType ?? "").trim();
     if (weaponCaliber) out.caliber = weaponCaliber;
   }
   return out;
@@ -375,7 +381,19 @@ function installWeaponFiredShim(ItemProto) {
         // fire method. Null on every ordinary shot, and null on a delivery fired by anything other than
         // the sheet's own control (a macro, a keeper driving the roll directly) — in which case the
         // blast falls back to centring on the target token exactly as it did before this existed.
-        aimPoint: attackMods?.cpAimPoint ?? null,
+        // …and, for the PICTURE only, the centre of a flamethrower's sweep (the record below): the rail aims the jet at
+        // the ground it will cross rather than along the shooter's facing. No damage path reads a flame payload's point
+        // (the blast and the cloud plants are gated on their own kinds before they look).
+        aimPoint: attackMods?.cpAimPoint
+          ?? (attackMods?.cpFlameSweep ? { x: Number(attackMods.cpFlameSweep.centerX), y: Number(attackMods.cpFlameSweep.centerY) } : null),
+        // ⭐ THE TWO POINTS A FLAMETHROWER WAS SWEPT BETWEEN (2026-10-31; Core p.110, combat/flame.js) — the same
+        // channel as the corridor and the designated point, for the same reason and with the same absence rule: null
+        // on every shot that was not swept, including a flame weapon's shot at a targeted figure (that one is the
+        // single-target splash). The plant builds the strip between the two points; the miss test below reads the record.
+        flameSweep: attackMods?.cpFlameSweep ?? null,
+        // ⭐ THE WEAPON'S OWN DAMAGE FORMULA — a WEAPON fact like its range and its name beside it: the sweep's plant
+        // rolls it per figure caught (a flamethrower has no banded table), on a client that may hold only this payload.
+        weaponDamage: String((this._getWeaponSystem?.() ?? this.system)?.damage ?? "").trim() || null,
         // ⭐ THE WEAPON'S OWN LONG RANGE, in metres — a WEAPON fact, which is why it is captured here
         // beside the weapon's name and not in `ammoEffectFields` with the load's own numbers. The shot
         // pattern's range bands are FRACTIONS OF IT (Core p.99: Close ¼, Medium ½, Long the full range)
@@ -532,7 +550,8 @@ function _emitRollOnlyMartial(data) {
     targetTokenId: null,
     fxTargetTokenId: ctx.fxTargetTokenId ?? null,
     targetCount: ctx.targetCount ?? null,
-    spreadAim: null, aimPoint: null, spreadRangeM: ctx.spreadRangeM ?? null, spreadScatter: null, blastScatter: null,
+    spreadAim: null, aimPoint: null, flameSweep: null, weaponDamage: ctx.weaponDamage ?? null,
+    spreadRangeM: ctx.spreadRangeM ?? null, spreadScatter: null, blastScatter: null,
     attackTotal: Number.isFinite(Number(attackRoll?.total)) ? Number(attackRoll.total) : null,
     toHitDC: null, baseHit: null, baseHits: null,
     firedByUserId: game.user?.id ?? null,
@@ -638,6 +657,7 @@ function installRenderEmit() {
           : null;
         const verdict = {
           spreadAim: _fireCtx.spreadAim ?? null,
+          flameSweep: _fireCtx.flameSweep ?? null,
           attackTotal: Number.isFinite(Number(data?.attackRoll?.total)) ? Number(data.attackRoll.total) : null,
           toHitDC: Number.isFinite(Number(data?.toHit)) ? Number(data.toHit) : null,
           baseHit: typeof data?.hit === "boolean" ? data.hit : null,
@@ -754,6 +774,10 @@ function installRenderEmit() {
           // consumer treats a null as "nobody declared an aim" and computes one, which is the behaviour
           // that shipped before the placement gesture existed.
           spreadAim: _fireCtx.spreadAim ?? null,
+          // THE TWO POINTS A FLAMETHROWER WAS SWEPT BETWEEN, carried whole (combat/flame.js declaredFlameSweep reads
+          // it), and the weapon's own damage formula the strip's plant rolls. Null / absent on every other shot.
+          flameSweep: _fireCtx.flameSweep ?? null,
+          weaponDamage: _fireCtx.weaponDamage ?? null,
           // WHERE THIS WARHEAD WAS AIMED — two scene-pixel coordinates, or null. Read by the damage rail
           // only (`_placeExplosion`): the blast is created on this point when the throw lands and
           // scatters FROM it when it misses. A payload without the field — a macro's shot, or one

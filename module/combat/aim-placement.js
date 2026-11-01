@@ -123,8 +123,9 @@ export function aimPreviewRadiusM(weapon) {
   return AREA_DELIVERY_RADIUS_M[kind] ?? 0;
 }
 
-/** The i18n key naming a measured range category — the same six the rangefinding note prints. */
-const RANGE_CAT_LABEL_KEY = {
+/** The i18n key naming a measured range category — the same six the rangefinding note prints. Exported for the
+ *  flame sweep's card (damage-hooks.js), which names the band its window was pre-filled from off the same ladder. */
+export const RANGE_CAT_LABEL_KEY = {
   [RANGE_CATEGORIES.POINT_BLANK]: "RangeCatPointBlank",
   [RANGE_CATEGORIES.CLOSE]:       "RangeCatClose",
   [RANGE_CATEGORIES.MEDIUM]:      "RangeCatMedium",

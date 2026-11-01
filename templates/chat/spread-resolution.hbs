@@ -29,12 +29,21 @@
   is not collected by either expiry clock while this card is still unresolved, so the only two ways a
   pattern ends are the two buttons below.
 --}}
+{{!--
+  `flameLine` (2026-10-31) marks a FLAMETHROWER'S SWEEP (Core p.110, combat/flame.js): the same card, the same two
+  buttons and the same dispatch, with the strip's own summary and basis in place of the shotgun table's — pre-localized
+  in JS like the other assembled lines, empty on every shot pattern.
+--}}
 <div class="cyberpunk save-prompt">
-  <h3>{{CPLocal "SpreadConfirmTitle" weapon=weaponName}}</h3>
+  <h3>{{#if flameLine}}{{CPLocal "FlameSweepTitle" weapon=weaponName}}{{else}}{{CPLocal "SpreadConfirmTitle" weapon=weaponName}}{{/if}}</h3>
   <div class="save-info">
     {{#if rollLine}}<span>{{{rollLine}}}</span><br>{{/if}}
     {{#if scatterLine}}<span>{{{scatterLine}}}</span><br>{{/if}}
-    <span>{{{CPLocal "SpreadConfirmSummary" band=band width=widthM dmg=dmgFormula}}}</span><br>
+    {{#if flameLine}}
+      <span>{{{flameLine}}}</span><br>
+    {{else}}
+      <span>{{{CPLocal "SpreadConfirmSummary" band=band width=widthM dmg=dmgFormula}}}</span><br>
+    {{/if}}
     {{#if multiShell}}
       <span>{{{CPLocal "SpreadConfirmShells" shells=shells dmg=dmgFormula}}}</span><br>
     {{/if}}
@@ -50,7 +59,7 @@
         <div class="cp-spread-resolve-row">{{CPLocal "SpreadResolveNobody"}}</div>
       {{/if}}
     </div>
-    <span class="save-note">{{CPLocal "SpreadResolveBasis"}}</span>
+    <span class="save-note">{{#if flameLine}}{{CPLocal "FlameSweepBasis"}}{{else}}{{CPLocal "SpreadResolveBasis"}}{{/if}}</span>
   </div>
   <div class="save-buttons">
     <button class="cp-confirm-spread-zone" data-template-id="{{templateId}}">{{CPLocal "SpreadResolveBtn"}}</button>

@@ -12,10 +12,16 @@
   combat/damage-breakdown.js. Absent on a row whose apply produced none, in which case the card is
   byte-identical to the one that shipped before.
 --}}
+{{!--
+  `flameLine` (2026-10-31) marks a FLAMETHROWER'S SWEEP (combat/flame.js): the strip's own summary in place of the
+  banded one — pre-localized in JS, empty on every shot pattern.
+--}}
 <div class="cyberpunk save-prompt">
-  <h3>{{CPLocal "SpreadResultTitle" weapon=weaponName}}</h3>
+  <h3>{{#if flameLine}}{{CPLocal "FlameSweepResultTitle" weapon=weaponName}}{{else}}{{CPLocal "SpreadResultTitle" weapon=weaponName}}{{/if}}</h3>
   <div class="save-info">
-    {{#if multiShell}}
+    {{#if flameLine}}
+      <span>{{{flameLine}}}</span>
+    {{else if multiShell}}
       <span>{{{CPLocal "SpreadResultSummaryShells" shells=shells band=band dmg=dmgFormula}}}</span>
     {{else}}
       <span>{{{CPLocal "SpreadResultSummary" band=band dmg=dmgFormula}}}</span>

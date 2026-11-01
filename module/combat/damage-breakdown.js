@@ -64,7 +64,8 @@ export function damageBreakdownRows(hit, btm, afterSP, overridden, sdp = undefin
   const spTag = (n) => `[${n}]`;
 
   add(localize("DamageDlgBdRoll"), String(b.raw));
-  for (const layer of b.layers) add(layer.chassis ? localize("DamageDlgBdChassis") : layer.name, spTag(layer.sp));
+  // A soft layer the flame rule set aside (Core p.110, ≤15 SP) is named with its SP and the reason it counted for nothing.
+  for (const layer of b.layers) add(layer.chassis ? localize("DamageDlgBdChassis") : layer.name, layer.ignored ? localizeParam("DamageDlgBdFlameIgnored", { sp: layer.sp }) : spTag(layer.sp));
   if (b.layers.length > 1) add(localize("DamageDlgBdLayerBonus"), `+${b.layerBonus}`);
   if (b.armorMult !== 1) add(localize("DamageDlgBdArmorMult"), `×${b.armorMult}`);
   if (b.layers.length) add(localize("DamageDlgBdArmorSp"), String(b.armorSP));

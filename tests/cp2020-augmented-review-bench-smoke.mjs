@@ -229,6 +229,9 @@ async function fire(num, targetName, { forceHit = false } = {}) {
     newRegions: globalThis.__smoke.regions,
     patterns: globalThis.__smoke.patterns,
     dialogs: [...foundry.applications.instances.values()].filter(a => /Damage/i.test(a?.constructor?.name ?? "")).map(a => a.constructor.name),
+    // What the open apply window was handed — the flame facts section H reads (the bench copy's corrections).
+    dialogPayloads: [...foundry.applications.instances.values()].filter(a => /Damage/i.test(a?.constructor?.name ?? ""))
+      .map(a => ({ flame: a.payload?.flame === true, damageType: a._damageType ?? null, ladder: a.payload?.overTime?.[0]?.ladder ?? null, widthM: a.payload?.flameWidthM ?? null })),
   }));
 }
 const landed = (r) => (r.payloads[0]?.landed ?? 0) > 0;
@@ -485,6 +488,25 @@ ok("G: an incendiary shell's fires are on the canvas through the apply — parit
 ok("G: and the press adds none of its own — the corridor is lit once, not twice (negative)",
   afterG.live > 0 && afterG.live <= 5, `${afterG.live} flame(s) burning after the press, per-pattern bound 5`);
 ok("G: that pattern is deleted too once it has been applied", afterG.zones === 0, `${afterG.zones} zone(s)`);
+
+/* ══ H. 21 F-253 Napalm — the flamethrower's fuel on the single-target flow (2026-10-31) ═══════
+ * The one load a flame weapon's shot ever carries (combat/flame.js flameProfileFields): targeted, the jet is the
+ * single-target splash and its ground burns like the incendiary round's; fired at nobody it is the two-point sweep,
+ * which cp2020-augmented-flame-sweep.mjs drives. This section is the bench-parity half: the row is on the rack, it
+ * fires with no loading step, and the fuel's own picture reaches the canvas.
+ */
+console.log(`\n── H · 21 Kenshiri Adachi F-253 Flamethrower Napalm → Review · Target (flesh) ──`);
+r = await fireUntilHit("21", "Review · Target");
+ok("H: the fuel's own key rides the payload — the flame profile, whatever the fuel item says",
+  r.payloads[0]?.modifier === "napalm" && (r.payloads[0]?.landed ?? 0) > 0, `modifier=${r.payloads[0]?.modifier} landed=${r.payloads[0]?.landed}`);
+ok("H: the jet sets BURNING GROUND where it landed, like the incendiary round",
+  drew(r.files, setup.keys.groundFire), r.files.join(", ").slice(0, 220));
+ok("H: a TARGETED flame shot takes the single-target road — one apply window, no pattern region (negative)",
+  r.dialogs.length === 1 && r.newRegions.length === 0, `dialogs=${r.dialogs.join(",")} regions=${r.newRegions.length}`);
+ok("H: the window opens as a fire hit carrying the F-253's own ladder (1d10 → 1d6) and width (2 m) — the bench copy carries the pack's corrections",
+  r.dialogPayloads?.[0]?.flame === true && r.dialogPayloads?.[0]?.damageType === "fire"
+    && JSON.stringify(r.dialogPayloads?.[0]?.ladder) === JSON.stringify(["1d10", "1d6"]) && Number(r.dialogPayloads?.[0]?.widthM) === 2,
+  JSON.stringify(r.dialogPayloads ?? null));
 
 /* ══ RESTORE ══════════════════════════════════════════════════════════════════════════════════ */
 console.log(`\n── restore ──`);

@@ -385,6 +385,25 @@ export function registerAugmentedSettings() {
     default: "stack",
   });
 
+  // --- flameBurnArmor (combat/flame.js) ---
+  // The one thing Core p.110's flamethrower rule does not say: whether ARMOUR reduces the burning turns that
+  // follow the splash. "bypass" (default) is the ruleset's own precedent for a burn after a hit (the API round:
+  // "Armor does not stop this"); "armor" runs every burning turn through the flame armour rule (hard layers
+  // protect normally, soft layers only above 15 SP). Ignition itself is unconditional either way (p.110:
+  // "Anything caught in the sweep … is ignited"). User ruling 2026-10-31.
+  game.settings.register(SCOPE, "flameBurnArmor", {
+    name: "SETTINGS.FlameBurnArmor",
+    hint: "SETTINGS.FlameBurnArmorHint",
+    scope: "world",
+    config: true,
+    type: String,
+    choices: {
+      "bypass": "SETTINGS.FlameBurnArmorChoiceBypass",
+      "armor":  "SETTINGS.FlameBurnArmorChoiceArmor",
+    },
+    default: "bypass",
+  });
+
   // (A world toggle for the cover segment auto-detect used to sit here. It was retired: PLACING a
   // cover object on the map is itself the opt-in, and the segment test returns nothing on a scene
   // that carries none — so the toggle only ever added a second switch in front of a switch.)
@@ -988,6 +1007,11 @@ export function hiddenScrapedPackIds() {
  *  "separate". One selector — replaced the identical acid/fire pair 2026-08-29 (settings-trim). */
 export function dotStackMode() {
   try { return game.settings.get(SCOPE, "dotStackMode") || "stack"; } catch { return "stack"; }
+}
+
+/** The flamethrower's burning turns vs armour (combat/flame.js): "bypass" (default) | "armor". */
+export function flameBurnArmorMode() {
+  try { return game.settings.get(SCOPE, "flameBurnArmor") === "armor" ? "armor" : "bypass"; } catch { return "bypass"; }
 }
 
 /** Combat FX rail — muzzle flash light, shot audio, optional Sequencer sprites (default ON). */

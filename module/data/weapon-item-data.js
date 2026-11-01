@@ -66,13 +66,32 @@ const WEAPON_AUGMENT_FIELDS = {
   // empty default → no migration; a weapon with no rows is a weapon as it always was. The rows ride
   // the weaponFired payload as `overTime` (seam-shim.js AMMO_EFFECT_FIELDS) beside — never instead
   // of — a loaded round's own single statement.
-  overTime: (f) => new f.ArrayField(new f.SchemaField({
+  overTime: (f) => overTimeField(f),
+  // ── The flamethrower's own figures (combat/flame.js; user rulings 2026-10-31) ─────────────────
+  // `flameWidthM` — the width of the swept strip, Core p.99 Area Effect Table ("Flamethrower 2m", "Cyberlimb
+  // flamethrower 1m"); 0 = unset, the backpack class's 2 m applies. `flameHitAreas` — how many random body areas
+  // the first turn's damage is spread over (the Kendachi Dragon's "2D6 spread over 2 random body areas"); 1 for
+  // every other weapon. Both read only when the weapon's attack type is Flamethrow.
+  flameWidthM:   (f) => flameWidthField(f),
+  flameHitAreas: (f) => flameHitAreasField(f),
+};
+
+/** The over-time rows a weapon carries (see WEAPON_AUGMENT_FIELDS.overTime). Shared with the cyberware model
+ *  (data/mech-item-data.js) so a cyberweapon flamer can state its own ladder (Core p.91). `ladder` — the burn's
+ *  turns as their own dice, one formula per turn, in order ("1d10", "1d6"): the flamethrower's printed ladders
+ *  are not a halving (Core p.110), so a row that carries one burns exactly those dice and `turns`/`formula`/`flat`
+ *  are read only when it is empty. */
+export function overTimeField(f) {
+  return new f.ArrayField(new f.SchemaField({
     type:    new f.StringField({ initial: "acid", blank: false }),
     turns:   new f.NumberField({ initial: 3, integer: true, min: 0 }),
     formula: new f.StringField({ initial: "" }),
     flat:    new f.BooleanField({ initial: false }),
-  }), { initial: () => [] })
-};
+    ladder:  new f.ArrayField(new f.StringField({ required: true, blank: false }), { initial: () => [] }),
+  }), { initial: () => [] });
+}
+export function flameWidthField(f)    { return new f.NumberField({ initial: 0, min: 0, nullable: false }); }
+export function flameHitAreasField(f) { return new f.NumberField({ initial: 1, integer: true, min: 1, nullable: false }); }
 
 /**
  * @param {typeof foundry.abstract.TypeDataModel} SystemModel  the system's registered `weapon` model

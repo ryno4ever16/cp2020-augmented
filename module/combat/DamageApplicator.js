@@ -24,6 +24,7 @@ import { makeCoverLedger } from "./cover.js";
 import { routesToSdp, absorbCyberlimbHit } from "../mech/cyberlimb.js";
 import { isFullBorg, borgArmorSP, BORG_CORE_ZONES, killBorgCore } from "../mech/borg.js";
 import { typedLayerSP } from "../data/mech-item-data.js";
+import { FLAME_SOFT_ARMOR_MAX_SP, FLAME_SOFT_ARMOR_WEAR } from "./flame.js";
 // The impact's audio, from the one place that owns it (fx/effects.js). This file supplies only the
 // two things the rail cannot know: whether the round BEAT ARMOUR, and which zone it landed in — the
 // level ladder and the burst bound are the element's own, so no caller here keeps a tally.
@@ -465,9 +466,9 @@ export async function applyLocationDamage({ target, location, netDamage = 0, str
  * ruling rests on — instead of re-simulating the shot to describe it.
  */
 function hitBreakdown({ target, spKey, damageType, armorMode, rawDamage, armorBase, armorMult, armorSP,
-                        cover, roundCoverSP, spFull, spUsed, ap, penDamageMult, damageAfterSP, penetrates }) {
-  const layers   = (armorMode === ARMOR_MODES.NONE) ? [] : armorLayerRows(target, spKey, damageType);
-  const layerMax = layers.reduce((m, l) => Math.max(m, l.sp), 0);
+                        cover, roundCoverSP, spFull, spUsed, ap, penDamageMult, damageAfterSP, penetrates, flame = false }) {
+  const layers   = (armorMode === ARMOR_MODES.NONE) ? [] : armorLayerRows(target, spKey, damageType, { flame });
+  const layerMax = layers.filter(l => !l.ignored).reduce((m, l) => Math.max(m, l.sp), 0);
   return {
     raw: rawDamage,
     layers,
@@ -490,7 +491,7 @@ function hitBreakdown({ target, spKey, damageType, armorMode, rawDamage, armorBa
   };
 }
 
-export async function applyAreaDamages({ target, areaDamages, ap, edged = false, mono = false, armorMultSoft = 1.0, armorMultHard = 1.0, penDamageMult = 1.0, armorMode, ablate, coverSP = 0, cover = null, damageType = "", token = null, targetTokenId = null, dryRun = false, fxSilent = false, severityBatch = null }) {
+export async function applyAreaDamages({ target, areaDamages, ap, edged = false, mono = false, armorMultSoft = 1.0, armorMultHard = 1.0, penDamageMult = 1.0, armorMode, ablate, coverSP = 0, cover = null, damageType = "", token = null, targetTokenId = null, dryRun = false, fxSilent = false, severityBatch = null, flame = false }) {
   // Weapon AP flag → one AP round, applied once (see resolveApProfile). The vehicle route below still
   // receives the raw flag: vehicle-scale SP erosion has its own AP semantics and is untouched here.
   const apProfile = resolveApProfile({ ap, armorMultSoft, armorMultHard, penDamageMult });
@@ -531,8 +532,9 @@ export async function applyAreaDamages({ target, areaDamages, ap, edged = false,
     if (liveSP[key] !== undefined) return liveSP[key];
     // Typed hits — and any wearer of typed layers, even on normal hits — re-derive SP per layer
     // (the prepared fold is type-blind); plain wearers keep the prepared value (ablation included).
-    liveSP[key] = (damageType || _wearsTypedLayers(target))
-      ? _deriveLiveSP(target, spLocationKey(key), damageType)
+    // A flame hit always re-derives: its soft-layer rule is per layer (combat/flame.js).
+    liveSP[key] = (flame || damageType || _wearsTypedLayers(target))
+      ? _deriveLiveSP(target, spLocationKey(key), damageType, { flame })
       : Number(target.system.hitLocations?.[spLocationKey(key)]?.stoppingPower) || 0;
     return liveSP[key];
   };
@@ -560,7 +562,8 @@ export async function applyAreaDamages({ target, areaDamages, ap, edged = false,
     // Combined: take the minimum (most aggressive) of the weapon-category and ammo mults per type.
     const effectiveSoftMult = mono ? Math.min(1 / 3, apProfile.armorMultSoft) : (edged ? Math.min(0.5, apProfile.armorMultSoft) : apProfile.armorMultSoft);
     const effectiveHardMult = mono ? Math.min(2 / 3, apProfile.armorMultHard) : apProfile.armorMultHard;
-    if ((effectiveSoftMult !== 1.0 || effectiveHardMult !== 1.0) && currentSP > 0 && armorMode !== ARMOR_MODES.NONE) {
+    // A flame carries no multiplier of any kind (the seam strips the fuel's; the weapon's edge is not a flame's).
+    if (!flame && (effectiveSoftMult !== 1.0 || effectiveHardMult !== 1.0) && currentSP > 0 && armorMode !== ARMOR_MODES.NONE) {
       const contributors = getArmorContributors(target, spKey);
       const allItems = [...contributors.cwItems, ...contributors.orderedLayers, ...contributors.unassigned];
       // A full-conversion borg's chassis is metal (hard), so a soft-only multiplier (edged weapon,
@@ -587,7 +590,7 @@ export async function applyAreaDamages({ target, areaDamages, ap, edged = false,
     const breakdown = hitBreakdown({
       target, spKey, damageType, armorMode, rawDamage,
       armorBase, armorMult, armorSP: currentSP, cover, roundCoverSP,
-      spFull, spUsed, ap: apFromWeapon, penDamageMult: apProfile.penDamageMult, damageAfterSP, penetrates,
+      spFull, spUsed, ap: apFromWeapon, penDamageMult: apProfile.penDamageMult, damageAfterSP, penetrates, flame,
     });
 
     results.push({ location, rawDamage, spFull, spUsed, damageAfterSP, btm, netDamage, penetrates, cyberlimb: routesToSdp(target, location), coverSP: roundCoverSP, coverChew, breakdown });
@@ -644,7 +647,7 @@ export async function resolveAreaDamages({ target, areaDamages, ap, edged = fals
  * path performs via real document writes (ablateLocationOnce → _deriveLiveSP re-derive); the actual
  * writes happen in DamageDialog._onApply's apply loop.
  */
-export function resolveAreaDamagesSync({ target, areaDamages, ap, edged = false, mono = false, armorMultSoft = 1.0, armorMultHard = 1.0, penDamageMult = 1.0, armorMode, ablate = false, coverSP = 0, cover = null, damageType = "" }) {
+export function resolveAreaDamagesSync({ target, areaDamages, ap, edged = false, mono = false, armorMultSoft = 1.0, armorMultHard = 1.0, penDamageMult = 1.0, armorMode, ablate = false, coverSP = 0, cover = null, damageType = "", flame = false }) {
   const apProfile = resolveApProfile({ ap, armorMultSoft, armorMultHard, penDamageMult });   // one AP round, once
   const apFromWeapon = apProfile.apFromWeapon;
   const results = [];
@@ -656,9 +659,9 @@ export function resolveAreaDamagesSync({ target, areaDamages, ap, edged = false,
 
   const getLiveSP = (key) => {
     if (liveSP[key] !== undefined) return liveSP[key];
-    // Mirrors applyAreaDamages: typed hits and typed-layer wearers re-derive per layer.
-    liveSP[key] = (damageType || _wearsTypedLayers(target))
-      ? _deriveLiveSP(target, spLocationKey(key), damageType)
+    // Mirrors applyAreaDamages: typed hits and typed-layer wearers re-derive per layer; a flame hit always does.
+    liveSP[key] = (flame || damageType || _wearsTypedLayers(target))
+      ? _deriveLiveSP(target, spLocationKey(key), damageType, { flame })
       : Number(target.system.hitLocations?.[spLocationKey(key)]?.stoppingPower) || 0;
     return liveSP[key];
   };
@@ -674,7 +677,7 @@ export function resolveAreaDamagesSync({ target, areaDamages, ap, edged = false,
       let   armorMult   = 1;
       const effSoftSync = mono ? Math.min(1 / 3, apProfile.armorMultSoft) : (edged ? Math.min(0.5, apProfile.armorMultSoft) : apProfile.armorMultSoft);
       const effHardSync = mono ? Math.min(2 / 3, apProfile.armorMultHard) : apProfile.armorMultHard;
-      if ((effSoftSync !== 1.0 || effHardSync !== 1.0) && currentSP > 0 && armorMode !== ARMOR_MODES.NONE) {
+      if (!flame && (effSoftSync !== 1.0 || effHardSync !== 1.0) && currentSP > 0 && armorMode !== ARMOR_MODES.NONE) {
         const contributors = getArmorContributors(target, spKey);
         const allItems = [...contributors.cwItems, ...contributors.orderedLayers, ...contributors.unassigned];
         // Borg chassis is hard metal (mirror of the async path) — soft-only mults never halve it.
@@ -699,7 +702,7 @@ export function resolveAreaDamagesSync({ target, areaDamages, ap, edged = false,
       const breakdown = hitBreakdown({
         target, spKey, damageType, armorMode, rawDamage,
         armorBase, armorMult, armorSP: currentSP, cover, roundCoverSP,
-        spFull, spUsed, ap: apFromWeapon, penDamageMult: apProfile.penDamageMult, damageAfterSP, penetrates,
+        spFull, spUsed, ap: apFromWeapon, penDamageMult: apProfile.penDamageMult, damageAfterSP, penetrates, flame,
       });
 
       results.push({ location, rawDamage, spFull, spUsed, damageAfterSP, penetrates, sdp: routesToSdp(target, location), coverSP: roundCoverSP, coverChew, breakdown });
@@ -713,7 +716,7 @@ export function resolveAreaDamagesSync({ target, areaDamages, ap, edged = false,
       // compounding the mono/edged mult across hits). When ablation is OFF, neither path degrades.
       if (ablate && armorMode === ARMOR_MODES.FULL && penetrates) {
         ablations[location] = (ablations[location] || 0) + 1;
-        liveSP[location] = _simulateAblatedLiveSP(target, spKey, damageType, ablations[location]);
+        liveSP[location] = _simulateAblatedLiveSP(target, spKey, damageType, ablations[location], { flame });
       }
     }
   }
@@ -729,14 +732,15 @@ export function resolveAreaDamagesSync({ target, areaDamages, ap, edged = false,
  * proportional fold, so resolveAreaDamagesSync's simulated cache equals applyAreaDamages' re-derived
  * one on a penetrating same-location burst. Pure.
  */
-function _simulateAblatedLiveSP(target, location, damageType, nAblations) {
+function _simulateAblatedLiveSP(target, location, damageType, nAblations, { flame = false } = {}) {
   const contributors = getArmorContributors(target, location);
   const ablatableIds = new Set([...contributors.orderedLayers, ...contributors.unassigned].map(i => i.id));
   const allItems = [...contributors.cwItems, ...contributors.orderedLayers, ...contributors.unassigned];
   const sps = allItems.map(item => {
     if (item.type === "cyberware") {
       // Cyberware never ablates (ablateLocationOnce touches only armor layers).
-      return typedLayerSP(item, Number(item.system?.CyberWorkType?.Locations?.[location]) || 0, damageType);
+      const cw = typedLayerSP(item, Number(item.system?.CyberWorkType?.Locations?.[location]) || 0, damageType);
+      return flame ? flameLayerSP(item, cw) : cw;
     }
     let itemSP = Number(item.system?.coverage?.[location]?.stoppingPower) || 0;
     if (ablatableIds.has(item.id)) {
@@ -747,7 +751,8 @@ function _simulateAblatedLiveSP(target, location, damageType, nAblations) {
         itemSP = Math.max(0, itemSP - 1);
       }
     }
-    return typedLayerSP(item, itemSP, damageType);
+    const sp = typedLayerSP(item, itemSP, damageType);
+    return flame ? flameLayerSP(item, sp) : sp;
   }).filter(sp => sp > 0);
   let combined = foldArmorSP(sps);
   const borgSP = borgArmorSP(target, location);
@@ -839,17 +844,19 @@ export function _wearsTypedLayers(target) {
 // display wraps prepareData around this EXACT function — the single source of truth the damage pipeline
 // uses — instead of re-folding SP itself: `_deriveLiveSP(actor, loc, "")` is the conventional total and
 // `_deriveLiveSP(actor, loc, type)` the typed total, guaranteeing display == damage math.
-export function _deriveLiveSP(target, location, damageType = "") {
+export function _deriveLiveSP(target, location, damageType = "", { flame = false } = {}) {
   const contributors = getArmorContributors(target, location);
   const allItems = [...contributors.cwItems, ...contributors.orderedLayers, ...contributors.unassigned];
   // Typed SP: a layer whose mechTypedSP matches the hit's damage type contributes its typed value
   // in place of the conventional one; a non-matching typed layer falls back to conventional, so a
   // fire-only garment (conventional 0) is skipped by the sp>0 filter before the combine.
+  // A FLAME hit (combat/flame.js) then drops every soft layer of 15 SP or less — Core p.110: "Soft armors must
+  // be >15 SP to protect the target"; hard layers protect normally, and so does the borg chassis below.
   const sps = allItems.map(item => {
-    if (item.type === "cyberware") {
-      return typedLayerSP(item, Number(item.system?.CyberWorkType?.Locations?.[location]) || 0, damageType);
-    }
-    return typedLayerSP(item, Number(item.system?.coverage?.[location]?.stoppingPower) || 0, damageType);
+    const sp = (item.type === "cyberware")
+      ? typedLayerSP(item, Number(item.system?.CyberWorkType?.Locations?.[location]) || 0, damageType)
+      : typedLayerSP(item, Number(item.system?.coverage?.[location]?.stoppingPower) || 0, damageType);
+    return flame ? flameLayerSP(item, sp) : sp;
   }).filter(sp => sp > 0);
   // ONE proportional fold of the armor/cyberware layers — the same optimal-over-order combination the
   // base uses for the prepared per-location SP (actor.js maxLayeredSP), so a typed layer's mere presence
@@ -876,7 +883,7 @@ export function _deriveLiveSP(target, location, damageType = "") {
  * chassis has no item behind it, so it comes back flagged (`chassis`) and nameless for the render
  * edge to label. PURE — no i18n, no documents written.
  */
-export function armorLayerRows(target, location, damageType = "") {
+export function armorLayerRows(target, location, damageType = "", { flame = false } = {}) {
   const contributors = getArmorContributors(target, location);
   const allItems = [...contributors.cwItems, ...contributors.orderedLayers, ...contributors.unassigned];
   const rows = [];
@@ -885,11 +892,55 @@ export function armorLayerRows(target, location, damageType = "") {
       ? Number(item.system?.CyberWorkType?.Locations?.[location]) || 0
       : Number(item.system?.coverage?.[location]?.stoppingPower) || 0;
     const sp = typedLayerSP(item, base, damageType);
-    if (sp > 0) rows.push({ name: item.name, sp });
+    // A soft layer the flame rule set aside is still named — with its SP and the reason it counted for nothing.
+    if (sp > 0) rows.push({ name: item.name, sp, ...(flame && flameLayerSP(item, sp) === 0 ? { ignored: true } : {}) });
   }
   const chassis = borgArmorSP(target, location);
   if (chassis > 0) rows.push({ name: "", sp: chassis, chassis: true });
   return rows;
+}
+
+/* ───────────────────────── the flamethrower's armour rule (combat/flame.js) ───────────────────────── */
+
+/** PURE. The SP a layer brings against a FLAME hit: a soft layer of 15 SP or less brings nothing (Core p.110);
+ *  a hard layer, or a soft layer above 15, its full share. `getArmorHardness` answers for armour items; a
+ *  cyberware layer with no armour type reads as soft (skinweave, subdermal) — the chassis is handled apart. */
+export function flameLayerSP(item, sp) {
+  if (!(sp > 0)) return 0;
+  const hard = (() => { try { return getArmorHardness(item) === "hard"; } catch (_e) { return false; } })();
+  return (!hard && sp <= FLAME_SOFT_ARMOR_MAX_SP) ? 0 : sp;
+}
+
+/** The combined SP a location shows a flame — the burning turns' armour under the "through armour" setting
+ *  (damage-hooks.js fire tick) and anything else that asks what napalm meets at a location. */
+export function flameArmorSP(target, location) {
+  return _deriveLiveSP(target, spLocationKey(location), "fire", { flame: true });
+}
+
+/**
+ * The flame rule's own wear — "Soft armors … are damaged 2 pts/hit" (Core p.110; the cyberlimb flamer p.91 "reduced
+ * 2 levels per attack"; the Dragon "2 SP per hit instead of 1"): every SOFT armour layer at the hit location loses
+ * 2 SP on the splash, whether or not it protected, and whatever the armour-mode setting says about ordinary wear
+ * (user ruling 2026-10-31: the book's rule, not ours, so not gated by ours). Hard layers keep the ordinary wear
+ * rule; cyberware layers and the chassis never wear. Returns how many layers were worn.
+ */
+export async function ablateFlameSoftLayers(target, location) {
+  const spKey = spLocationKey(location);
+  const contributors = getArmorContributors(target, spKey);
+  const updates = [];
+  for (const item of [...contributors.orderedLayers, ...contributors.unassigned]) {
+    const liveItem = target.items.get(item.id);
+    if (!liveItem || liveItem.type !== "armor") continue;
+    if (getArmorHardness(liveItem) === "hard") continue;
+    const itemSP = Number(liveItem.system?.coverage?.[spKey]?.stoppingPower) || 0;
+    if (itemSP <= 0) continue;
+    const fullCoverage = foundry.utils.deepClone(liveItem.system.coverage || {});
+    if (!fullCoverage[spKey]) fullCoverage[spKey] = {};
+    fullCoverage[spKey].stoppingPower = Math.max(0, itemSP - FLAME_SOFT_ARMOR_WEAR);
+    updates.push({ _id: liveItem.id, "system.coverage": fullCoverage });
+  }
+  if (updates.length) await target.updateEmbeddedDocuments("Item", updates, { render: false, fromCyberpunkDamageSystem: true });
+  return updates.length;
 }
 
 /** Effective armor SP at a hit location AFTER proportional layer combination (the value the damage

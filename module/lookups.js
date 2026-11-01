@@ -177,7 +177,10 @@ export const AMMO_COST_CLASSES = {
   cannon20mm:      { label: "20mm Cannon",             core: { box: 1,   price: 25 }, blackhands: { box: 1,   price: 25 } },
   arrows:          { label: "Arrows",                  core: { box: 12,  price: 24 }, blackhands: { box: 12,  price: 24 } },
   crossbow:        { label: "Crossbow Bolts",          core: { box: 12,  price: 30 }, blackhands: { box: 12,  price: 30 } },
-  flamethrower:    { label: "Flamethrower Fuel",       core: { box: 1,   price: 50 }, blackhands: { box: 1,   price: 50 } },
+  // Core p.68 and Blackhand's p.45 both price a "Flamethrower Reload" at 50 eb — a TANK, not a shot. The F-253's
+  // tank is 10 shots (its `shots`), so the box is one of its reloads; the 4-shot weapons (the cyberlimb flamer,
+  // the Dragon) draw 4 of the 10 per reload. User ruling 2026-10-31.
+  flamethrower:    { label: "Flamethrower Fuel",       core: { box: 10,  price: 50 }, blackhands: { box: 10,  price: 50 } },
   none:            { label: "—",                       core: { box: 1,   price: 0  }, blackhands: { box: 1,   price: 0  } }
 };
 
@@ -238,13 +241,19 @@ export const AMMO_MODIFIERS = {
   // expressed as a LOAD, which is also what it physically is: the same hull, a different projectile.
   // `spreadMode: "slug"` is the whole mechanic — spreadModeForAmmo reads it and hands the shot back
   // to the ordinary single-target flow (CP2020 p.109 AP behaviour is the modifier's own business).
-  slug:        { label: "Slug",              costMult: 1,     families: ["shotgun"], mech: { spreadMode: "slug" } }
+  slug:        { label: "Slug",              costMult: 1,     families: ["shotgun"], mech: { spreadMode: "slug" } },
+  // ⭐ THE FLAMETHROWER'S ONE LOAD (user ruling 2026-10-31): a flame weapon fires napalm whatever its fuel item says
+  // — the seam replaces the fuel's load fields with the weapon's own flame statement (combat/flame.js), so these
+  // mech values are what a bought fuel item SHOWS on its sheet, not what fires: the burn that fires is the
+  // WEAPON's own ladder (its `overTime` fire row). The only load the flamethrower family offers — the bullet loads
+  // never reach it (modifierAppliesToCaliber).
+  napalm:      { label: "Napalm",            costMult: 1,     families: ["flamethrower"], mech: { dotEnabled: true, dotTurns: 2, dotType: "fire", dotDamageFormula: "1d10" } }
 };
 
 // Ammo families for modifier compatibility. A caliber's family comes from its costClass; a modifier
 // (above) lists the families it fits. Bows/crossbows share the "arrow" family; 00/slug is "shotgun";
 // every cartridge caliber is "firearm".
-const CALIBER_FAMILY = { arrows: "arrow", crossbow: "arrow", shotgun: "shotgun" };
+const CALIBER_FAMILY = { arrows: "arrow", crossbow: "arrow", shotgun: "shotgun", flamethrower: "flamethrower" };
 
 /** The ammo family for a caliber id ("arrow" | "shotgun" | "firearm"), or "" for an unset/unknown caliber. Pure-ish. */
 export function caliberFamily(caliberId) {
@@ -432,8 +441,12 @@ export function weaponSpreadFlowMode(weapon) {
 export function modifierAppliesToCaliber(modifierId, caliberId) {
   const mod = AMMO_MODIFIERS[modifierId];
   if (!mod) return false;
-  if (!Array.isArray(mod.families) || !mod.families.length) return true;   // universal (Standard)
   const fam = caliberFamily(caliberId);
+  // ⭐ FUEL TAKES NO BULLET LOAD (user ruling 2026-10-31): the flamethrower family is CLOSED — only a load that names
+  // it applies, and the universal Standard does not reach it either. A flame weapon shoots flame derived from
+  // napalm; AP, hollow-point, rubber and the rest mean nothing to it.
+  if (fam === "flamethrower") return Array.isArray(mod.families) && mod.families.includes(fam);
+  if (!Array.isArray(mod.families) || !mod.families.length) return true;   // universal (Standard)
   if (!fam) return true;   // unset caliber → don't restrict yet
   return mod.families.includes(fam);
 }

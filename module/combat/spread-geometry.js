@@ -156,7 +156,10 @@ export function spreadAttackOutcome(payload) {
  * @returns {boolean} whether this shot's centre needs the grenade table
  */
 export function payloadScattersOnMiss(payload) {
-  if (!payload?.spreadAim) return false;
+  // ⭐ A SWEPT FLAMETHROWER SCATTERS BY THE SAME CHART (Core p.110: "Missed rolls refer to the Grenade table"; user
+  // ruling 2026-10-31, as printed — no clamping). Its two points are as declared an aim as a corridor is; the record's
+  // shape is combat/flame.js `declaredFlameSweep`, and the plant moves both points by the one drift.
+  if (!payload?.spreadAim && !payload?.flameSweep) return false;
   const outcome = spreadAttackOutcome(payload);
   if (!outcome) return false;
   // ⭐ A ROWS-1–4 FUMBLE SCATTERS LIKE ANY OTHER MISS (2026-08-26). The book calls that row "No fumble.

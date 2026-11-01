@@ -60,8 +60,19 @@
     "burstCapable": false,
     "reliability": "Standard",
     "range": 4,
-    "attackType": "",
-    "attackSkill": "Handgun"
+    "attackType": "Flamethrow",
+    "attackSkill": "Handgun",
+    "overTime": [
+      {
+        "type": "fire",
+        "turns": 1,
+        "formula": "1d6",
+        "flat": false,
+        "ladder": ["1d6"]
+      }
+    ],
+    "flameWidthM": 1,
+    "flameHitAreas": 2
   },
   "_stats": {},
   "_key": "!items!BkhwgqLCfNjDBPsu"

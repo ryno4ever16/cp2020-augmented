@@ -374,6 +374,12 @@ export async function rerollGoneLimbAreaDamages(targetActorOrToken, areaDamages)
     return out;
 }
 
+/** A random hit location for `targetActor` on the base's own table, a gone limb re-rolled — the module's roller
+ *  for a location the base did not roll (the Dragon's second flame area, combat/flame.js). */
+export async function rollRandomLocation(targetActor) {
+    return (await _rollLocation(targetActor, "")).areaHit;
+}
+
 async function _rollLocation(targetActor, targetArea) {
     if(targetArea) {
         // Area name to number lookup. Tolerate areas (e.g. W4RST4R "Groin") absent from the actor's

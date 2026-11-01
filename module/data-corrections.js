@@ -262,6 +262,10 @@ export const DATA_CORRECTIONS = {
   // ── PR #42 (upstream, unmerged): weapon-accuracy corrections (book WA values) ──
   // Thrown/area/emplaced heavy weapons print WA 0, the pack shipped 1.
   "cyberpunk2020.heavy": {
+    // ⭐ THE F-253'S OWN BURN LADDER AND WIDTH (combat/flame.js; user rulings 2026-10-31). Core p.110: "Damage is
+    // 2D10 the 1st turn, 1D10 and 1D6 the following two turns" — the item's own damage is the first turn, this row
+    // is the two that follow; p.99 Area Effect Table: "Flamethrower 2m".
+    t2CCJlFUiZx6Qumd: { patch: { overTime: [{ type: "fire", turns: 2, formula: "1d10", flat: false, ladder: ["1d10", "1d6"] }], flameWidthM: 2 } },  // Kenshiri Adachi F-253 Flamethrower
     WJMz0EzGuDgv3KXu: { patch: { accuracy: 0 } },  // Barrett-Arasaka Light 20mm
     B5brbHA8AfLERMNH: { patch: { accuracy: 0 } },  // C-6 "Flatfire" Plastic Explosive
     // Dazzle / Sonic / Stun: WA 0 plus their word-warhead payloads (the same gas-payload schema
@@ -390,7 +394,16 @@ export const DATA_CORRECTIONS = {
     PGSQ5CXATS4wruv5: cwAttackSkill("Ближний бой"),    // Cybersnake → Melee
     REpTpQ8k1fUiUOzD: cwAttackSkill("Драка"),          // Wolvers → Brawling
     V0EqKSFZ1qL6eEKR: cwAttackSkill("Ближний бой"),    // Slice N' Dice → Melee
-    WPWyNQZmHHX9PjI9: cwAttackSkill("Стрельба из пистолета"),    // Flame thrower → Handgun
+    // Flame thrower → Handgun (p.110: "cyberweapon flamers use Handgun Skill"), plus the cyberweapon's own flame
+    // figures (combat/flame.js; user rulings 2026-10-31): it ships with no ammo type, so its fuel is named here
+    // (the registry's Napalm caliber); its burn ladder is Core p.91's "2D6 the 1st rnd., 1D6/2 for 2 rnds."
+    // (the item's own 2d6 is the first round); its width is p.99's "Cyberlimb flamethrower 1m".
+    WPWyNQZmHHX9PjI9: { patch: {
+      ...cwAttackSkill("Стрельба из пистолета").patch,
+      "CyberWorkType.Weapon.ammoType": "Napalm",
+      overTime: [{ type: "fire", turns: 2, formula: "1d6/2", flat: false, ladder: ["1d6/2", "1d6/2"] }],
+      flameWidthM: 1,
+    } },
     bgCK2vGTXzSfIXRN: cwAttackSkill("Драка"),          // Vampires - Canines → Brawling
     rtmqdwfsRopUS9wP: cwAttackSkill("Тяжёлое оружие"), // Micro-missile Launcher → Heavy Weapons
     tDX55k41mQRLkCjA: cwAttackSkill("Тяжёлое оружие"), // Grenade Launcher → Heavy Weapons
