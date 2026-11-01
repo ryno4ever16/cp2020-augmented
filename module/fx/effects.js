@@ -4976,14 +4976,22 @@ export function declaredAimPointOf(payload, shooterToken) {
     // client (seam-shim.js `blastScatter`), and the landing point comes from the one site both rails
     // read (combat/scatter-table.js) so the clamp cannot part them. Absent on every hit, every
     // pre-gesture payload, and every non-delivery shot — a plain fall-through to the designated point.
-    const bs = payload?.blastScatter;
-    const dirFace = Number(bs?.dirFace), distFace = Number(bs?.distFace);
+    //
+    // ⭐ A SWEPT FLAMETHROWER'S CENTRE FOLLOWS ITS OWN SCATTER (2026-11-01, combat/flame.js). The seam puts the
+    // strip's centre here for the picture and, on a miss, rolls the grenade chart's two faces into `spreadScatter`
+    // — the PATTERN flow's field, because the plant resolves the sweep through that flow and moves both of the
+    // strip's points by the one drift. Read from there, and UNCLAMPED (the user's ruling: the chart as printed, no
+    // clamping rule invented), so the jet is drawn to where the strip actually landed through the very call the
+    // plant makes. A delivery keeps its own field and its own clamp exactly as before.
+    const sweep = !!payload?.flameSweep;
+    const faces = sweep ? payload?.spreadScatter : payload?.blastScatter;
+    const dirFace = Number(faces?.dirFace), distFace = Number(faces?.distFace);
     if (!Number.isFinite(dirFace) || !Number.isFinite(distFace)) return { x: aimedX, y: aimedY };
     const landed = scatterLandedPoint({
       aimedX, aimedY,
       pixelsPerMeter: metersToPixels(canvas?.scene, 1) || 1,
       dirFace, distFace,
-      sceneRect: canvas?.dimensions?.sceneRect ?? null,
+      sceneRect: sweep ? null : (canvas?.dimensions?.sceneRect ?? null),
     });
     return { x: landed.x, y: landed.y };
   }

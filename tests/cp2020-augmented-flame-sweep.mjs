@@ -72,7 +72,11 @@ const r = await gm.evaluate(async () => {
   const pxm = (px) => G.pixelsToMeters(scene, px);
   const zones = () => scene.regions.filter(rg => rg.flags?.[SCOPE]?.isSpreadZone);
   const origRU = CONFIG.Dice.randomUniform;
-  const pin = (face) => { const Q = [1 - (face - 0.5) / 10]; CONFIG.Dice.randomUniform = () => (Q.length ? Q.shift() : 0.5); };
+  // `face` is the FIRST d10 (the attack die); `rest` is the uniform every later die reads (0.5 → a 6). §4 hands it a
+  // uniform that rolls a DRIFTING grenade-chart face, so the missed sweep actually moves (a 6 is "on target", 0 m).
+  const pin = (face, rest = 0.5) => { const Q = [1 - (face - 0.5) / 10]; CONFIG.Dice.randomUniform = () => (Q.length ? Q.shift() : rest); };
+  const driftFace = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find(f => ST.scatterDriftM(f, 5).distanceM > 0);
+  const driftUniform = 1 - (driftFace - 0.5) / 10;
   const settingWas = game.settings.get(SCOPE, "flameBurnArmor");
   let hookId = null;
   const actors = [];
@@ -288,7 +292,7 @@ const r = await gm.evaluate(async () => {
       const dlg4 = await gesture;
       await sleep(700);
       const msgsBefore = new Set(game.messages.map(m => m.id));
-      pin(2);
+      pin(2, driftUniform);   // a miss, and every die after it — the chart's two faces included — a drifting face
       submit(dlg4);
       const zone4 = await waitFor(() => zones()[0], 10000);
       CONFIG.Dice.randomUniform = origRU;
@@ -311,6 +315,12 @@ const r = await gm.evaluate(async () => {
           && f4.lengthM >= 6 - 0.05 && f4.lengthM <= 6 + 2 * halfSqM + 0.05 && f4.widthM === 2 && f4.scatterDriftM === landed.driftM && f4.scatterClamped === false,
         JSON.stringify({ axis: [f4.axisX, f4.axisY], expect: [A.x + landed.x - cx, A.y + landed.y - cy], drift: f4.scatterDriftM, landed: landed.driftM, l: f4.lengthM, w: f4.widthM, sc: f4.scattered }));
       add("§4 the card carries the roll line and the scatter line", !!card4 && /Attack/.test(card4.content) && /Scatter/.test(card4.content), card4 ? card4.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200) : "no card");
+      // The PICTURE follows the strip: the rail resolves its aim for this payload to the scattered centre — the same
+      // landed point the plant moved the strip by (fx/effects.js declaredAimPointOf reads the sweep's faces, unclamped).
+      const railAim = FX.declaredAimPointOf(fired, shooterTok);
+      add("§4 the rail's aim for the missed sweep is the SCATTERED centre, not the aimed one (the picture follows the strip)",
+        !!railAim && landed.driftM > 0 && Math.abs(railAim.x - landed.x) < 0.6 && Math.abs(railAim.y - landed.y) < 0.6,
+        JSON.stringify({ railAim, landed: { x: landed.x, y: landed.y, driftM: landed.driftM }, aimed: { x: cx, y: cy } }));
       await H._clearSpreadZone(zone4.id, card4?.id ?? "");
       await waitFor(() => zones().length === 0, 8000);
       await sleep(300);
