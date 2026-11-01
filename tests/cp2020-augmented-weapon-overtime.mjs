@@ -87,13 +87,17 @@ const model = await page.evaluate(async () => {
   return out;
 });
 check("the model section ran", !model.threw, String(model.threw ?? ""));
+// A stored row carries the schema's `ladder` (the flamethrowers' rung list, combat/flame.js) — empty on every row
+// authored without one. An entry (§3) carries `always` beside it — false unless the row is a flame weapon's fire.
+const row = (r) => ({ ...r, ladder: [] });
+const entry = (r) => ({ ...r, ladder: [], always: false });
 eq("two rows are stored on a vanilla weapon, as authored", model.stored,
-  [{ type: "acid", turns: 3, formula: "1d6", flat: false }, { type: "fire", turns: 2, formula: "1d6", flat: true }]);
+  [row({ type: "acid", turns: 3, formula: "1d6", flat: false }), row({ type: "fire", turns: 2, formula: "1d6", flat: true })]);
 eq("and prepared", model.prepared?.length, 2);
 check("the melee flags beside them survive", model.monoKept === true);
-eq("an update replaces the list", model.updated, [{ type: "acid", turns: 5, formula: "", flat: false }]);
+eq("an update replaces the list", model.updated, [row({ type: "acid", turns: 5, formula: "", flat: false })]);
 eq("the sheet's numbered-object write casts back to an ordered array", model.fromObject,
-  [{ type: "fire", turns: 1, formula: "2d6", flat: false }, { type: "acid", turns: 3, formula: "", flat: false }]);
+  [row({ type: "fire", turns: 1, formula: "2d6", flat: false }), row({ type: "acid", turns: 3, formula: "", flat: false })]);
 eq("NEGATIVE: a weapon with no rows stores an empty list — a weapon as it always was", model.empty, []);
 check("⭐ the empty default is NOT one shared array: two key-less sources get two arrays", model.defaultShared === false, String(model.defaultShared));
 eq("...a push into one puts no phantom row on another", model.phantomOnOther, 0);
@@ -127,9 +131,9 @@ const seam = await page.evaluate(async (SEAM) => {
   return out;
 }, SEAM);
 check("the seam section ran", !seam.threw, String(seam.threw ?? ""));
-eq("a melee weapon with no ammo hands its rows to the payload", seam.melee, [{ type: "acid", turns: 3, formula: "1d6", flat: false }]);
+eq("a melee weapon with no ammo hands its rows to the payload", seam.melee, [row({ type: "acid", turns: 3, formula: "1d6", flat: false })]);
 eq("a loaded gun hands BOTH the round's statement and its own rows", seam.loaded,
-  { overTime: [{ type: "acid", turns: 3, formula: "", flat: false }], dotEnabled: true, dotType: "fire" });
+  { overTime: [row({ type: "acid", turns: 3, formula: "", flat: false })], dotEnabled: true, dotType: "fire" });
 eq("NEGATIVE: no rows, an empty list", seam.none, []);
 
 /* ─────────────────── §3 the pure list ─────────────────── */
@@ -147,15 +151,15 @@ const pure = await page.evaluate(async (SAVES) => {
     roundAndRow: V.overTimeEntries({ dotEnabled: true, dotTurns: 2, dotType: "acid", dotDamageFormula: "2d6", overTime: [{ type: "acid", turns: 3, formula: "1d6" }] }),
   };
 }, SAVES);
-eq("the round's single statement is one entry", pure.legacyOnly, [{ type: "fire", turns: 2, formula: "1d6", flat: true }]);
-eq("the weapon's rows are entries", pure.rowsOnly, [{ type: "acid", turns: 3, formula: "1d6", flat: false }]);
+eq("the round's single statement is one entry", pure.legacyOnly, [entry({ type: "fire", turns: 2, formula: "1d6", flat: true })]);
+eq("the weapon's rows are entries", pure.rowsOnly, [entry({ type: "acid", turns: 3, formula: "1d6", flat: false })]);
 eq("both sources, both entries, the round's first", pure.both, ["fire", "acid"]);
 eq("junk is dropped: unknown type, zero turns; a type is case-folded, turns floored, a formula trimmed", pure.junk,
-  [{ type: "fire", turns: 1, formula: "2d6", flat: false }]);
+  [entry({ type: "fire", turns: 1, formula: "2d6", flat: false })]);
 eq("NEGATIVE: a round with the statement OFF is no entry", pure.off, []);
 eq("NEGATIVE: nothing is nothing", pure.nothing, []);
 eq("one row per type: the FIRST acid row is honoured, the second dropped, the fire row kept", pure.twoAcid,
-  [{ type: "acid", turns: 3, formula: "1d6", flat: false }, { type: "fire", turns: 2, formula: "1d6", flat: false }]);
+  [entry({ type: "acid", turns: 3, formula: "1d6", flat: false }), entry({ type: "fire", turns: 2, formula: "1d6", flat: false })]);
 eq("the round's own statement and the weapon's row of the same type are two sources, both kept", pure.roundAndRow.map(e => e.formula), ["2d6", "1d6"]);
 
 /* ─────────────────── §4 acid, the book's way ─────────────────── */

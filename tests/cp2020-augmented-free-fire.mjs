@@ -40,7 +40,14 @@ const r = await p.evaluate(async () => {
     // green standalone): wait longer, and record whether the WINDOW came so a red names which half failed.
     for (let i = 0; i < 75 && !v1app; i++) { await sleep(200); v1app = Object.values(ui.windows ?? {}).find(w => w?.options?.id === "weapon-modifier" && w.rendered); }
     out.v1Window = !!v1app;
-    const rowBox = v1app?.element?.[0]?.querySelector?.(".cp-free-fire-row input.cp-ammo-tracking") ?? null;
+    // The row is injected by an ASYNC render hook (free-fire.js awaits its template), so it lands a beat after the
+    // window reports rendered — on a loaded rig (the 2026-10-31 battery) a single read here saw the window and no row.
+    // Poll for the row the same way the window itself is polled for.
+    let rowBox = null;
+    for (let i = 0; i < 25 && !rowBox; i++) {
+      rowBox = v1app?.element?.[0]?.querySelector?.(".cp-free-fire-row input.cp-ammo-tracking") ?? null;
+      if (!rowBox) await sleep(200);
+    }
     out.rowInjected = !!rowBox;
     out.rowChecked = rowBox?.checked === true;   // reflects tracking-on
 
