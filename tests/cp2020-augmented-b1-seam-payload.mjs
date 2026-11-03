@@ -228,9 +228,11 @@ const setup = await p.evaluate(async (SCOPE) => {
 // parity this leg exists to hold.
 // ⭐ TWENTY-ONE SINCE 2026-10-31: the flamethrower unit's fuel row (21 Kenshiri Adachi F-253 · Napalm), the one load
 // a flame weapon's shot ever carries — named here for the same reason the delivery rows are.
-ok("§3 the review bench is provisioned on this rig (16 numbered guns + 4 delivery rows + the fuel row)",
-  setup.found && Object.keys(setup.guns).length === 21
-  && ["17", "18", "19", "20", "21"].every(n => n in setup.guns),
+// ⭐ TWENTY-TWO SINCE 2026-11-01: the Kendachi Dragon (23). Row 22, the cyberlimb flamer, is a CYBERWARE item and is
+// not among the weapon-typed guns this leg counts.
+ok("§3 the review bench is provisioned on this rig (16 numbered guns + 4 delivery rows + the two fuel rows)",
+  setup.found && Object.keys(setup.guns).length === 22
+  && ["17", "18", "19", "20", "21", "23"].every(n => n in setup.guns),
   `${Object.keys(setup.guns).length} gun(s): ${Object.keys(setup.guns).sort().join(",")}`);
 ok("§3 the bench's own scene is drawn, with the firing figure on it",
   setup.benchSceneDrawn === true && setup.shooterTokenIds.length > 0,

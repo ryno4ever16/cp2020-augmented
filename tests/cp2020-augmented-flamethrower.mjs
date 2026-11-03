@@ -222,6 +222,33 @@ const r = await gm.evaluate(async () => {
       const one = await F.splitFlameHitAreas({ Torso: [{ damage: 7 }] }, 1, tBare);
       add("§7 (negative) one area: the map comes back untouched", one?.Torso?.[0]?.damage === 7 && Object.keys(one).length === 1, JSON.stringify(one));
     }
+    // ── §8 the cyberlimb flamer fires LIVE (2026-11-01): the Weapon work-block down the base's own fire path ───
+    {
+      if (!cyber) add("§8 the cyberlimb flamer imported from the base pack", false, "no item");
+      else {
+        const target = tSoft18;   // soft 18 protects against flame (>15): the splash is reduced, the burn still seeds
+        canvas.tokens.get(tokOf(target).id).setTarget(true, { releaseOthers: true }); await sleep(150);
+        const shots0 = Number(shooter.items.get(cyber.id)?._getWeaponSystem?.()?.shotsLeft);
+        const before = game.messages.size;
+        await cyber.__weaponRoll({ fireMode: "SemiAuto", range: "RangeClose", extraMod: 40, targetArea: "", cyberTerminus: "NoCyberlimb" }, [{ name: tokOf(target).name, id: tokOf(target).id }]);
+        const win = await waitFor(() => windows()[0], 10000);
+        await sleep(400);
+        const p = win?.payload;
+        add("§8 a cyberlimb flamer's shot opens the apply window as a fire hit: flame flag, 1 m width, the 1d6/2 × 2 ladder, the corrected fuel caliber — the work-block's own weapon through the seam",
+          !!win && p?.flame === true && win._damageType === "fire" && Number(p?.flameWidthM) === 1 && JSON.stringify(p?.overTime?.[0]?.ladder) === JSON.stringify(["1d6/2", "1d6/2"]) && p?.caliber === "Napalm",
+          JSON.stringify({ w: !!win, flame: p?.flame, type: win?._damageType, width: p?.flameWidthM, ladder: p?.overTime?.[0]?.ladder, caliber: p?.caliber }));
+        const shots1 = Number(shooter.items.get(cyber.id)?._getWeaponSystem?.()?.shotsLeft);
+        add("§8 the shot spends one round from the work-block's own magazine", shots0 - shots1 === 1, `${shots0} → ${shots1}`);
+        win?.element?.querySelector('button[data-action="applyDamage"]')?.click();
+        await waitFor(() => game.messages.contents.slice(before).find(m => m.getFlag(SCOPE, "damageReceipt")), 10000);
+        await waitFor(() => target.statuses.has("burning"), 4000);
+        const seeded = marker(target);
+        add("§8 Apply seeds the cyber flamer's own ladder as the burning marker (two turns of 1d6/2)",
+          seeded.length === 1 && seeded[0].flame === true && JSON.stringify(seeded[0].ladder) === JSON.stringify(["1d6/2", "1d6/2"]) && seeded[0].turnsLeft === 2 && target.statuses.has("burning"),
+          JSON.stringify({ m: seeded, burning: target.statuses.has("burning") }));
+        await closeWindows();
+      }
+    }
   } catch (e) {
     add("§x run completed without a thrown error", false, e?.stack ?? e?.message ?? String(e));
   } finally {

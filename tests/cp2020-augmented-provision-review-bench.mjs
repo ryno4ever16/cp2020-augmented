@@ -72,7 +72,7 @@ await page.waitForTimeout(2500);
 const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
   const SCOPE = "cp2020-augmented";
   const { ammoModifierSystemFields } = await import(`/modules/${SCOPE}/module/dialog/buy-ammo.js`);
-  const { AMMO_MODIFIERS, modifierAppliesToCaliber, spreadModeForAmmo } = await import(`/modules/${SCOPE}/module/lookups.js`);
+  const { AMMO_MODIFIERS, modifierAppliesToCaliber, spreadModeForAmmo, normalizeCaliber } = await import(`/modules/${SCOPE}/module/lookups.js`);
   const fx = await import(`/modules/${SCOPE}/module/fx/effects.js`);
 
   const actor = game.actors.getName(SHOOTER);
@@ -106,6 +106,11 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
     // 17–20 below are the delivery rows, so the fuel takes 21. Targeted, it is the single-target splash (the window
     // opens as a fire hit); fired at nobody, it is the two-point sweep.
     { n: 21, base: "Kenshiri Adachi F-253 Flamethrower", load: "napalm" },
+    // The hand-held flamer (the module's own supplement-exotics pack): 2D6 over TWO body areas, a 1 m strip, a 4 m reach
+    // — so the targets two squares out are beyond it; drag the shooter next to one. Its pack record spells the fuel
+    // "fuel (4 shots)", which lookups.js aliases to Napalm; the fuel item carries the record's spelling like every row's.
+    // 22 is the cyberlimb flamer, a CYBERWARE item built in its own section (4c).
+    { n: 23, base: "Kendachi Dragon", load: "napalm" },
   ];
   const BASE_NAMES = [...new Set(BENCH.map(r => r.base))];
   // The one extra plain gun the superseded bench carried that no numbered row needs. Named so the
@@ -152,6 +157,9 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
   // report the derived spread mode so "buck vs slug vs flechette" is the product's answer, not ours.
   const illegal = [];
   for (const r of BENCH) {
+    // The record's OWN spelling, deliberately (the Barrett's "20/9mm", the Dragon's "fuel (4 shots)"): the registry
+    // resolves aliases wherever it matters (caliberFamily, caliberMatches), and the seam keeper pins the loaded
+    // cartridge's spelling by value — a canonical rewrite here read as a changed cartridge (2026-11-01).
     const caliber = String(sources[r.base].system?.ammoType ?? "").trim();
     if (!caliber || caliber === "NA") { illegal.push(`${pad(r.n)} ${r.base}: no ammoType on the source item`); continue; }
     if (!modifierAppliesToCaliber(r.load, caliber)) illegal.push(`${pad(r.n)} ${r.base}: ${r.load} is not legal on ${caliber}`);
@@ -297,6 +305,49 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
       deliveryReport.push(`${pad(r.n)} ${made.name} · attackType=${made.system.attackType} · fx=${fx.weaponFxClass(made)}`
         + ` · damage="${made.system.damage}" · round=${roundItem ? `${roundItem.name} (${roundItem.system.bonusDamageFormula}, r=${roundItem.system.blastRadius}m)` : "none"}`);
     }
+  }
+
+  /* ── 4c. THE CYBERWEAPON ROW — the cyberlimb flamethrower (2026-11-01, the flamethrower unit) ─────
+   * The base cyberweapons pack's "Flame thrower" is a CYBERWARE item whose gun lives in its Weapon work-block
+   * (`_getWeaponSystem()` returns it); it fires from the combat tab like a held gun, so the bench carries one — the
+   * one flame weapon no keeper had fired live. Pack provenance is kept so the module's corrections fire on the bench
+   * copy (fuel Napalm, the Handgun skill, the 1d6/2 ladder, 1 m width — data-corrections.js). The fuel item is made
+   * from the CORRECTED caliber, read off the created item because the pack record names none, and is linked into the
+   * work-block's own `ammoItemId` — the field the fire dialog reads through `_getWeaponSystem()`.
+   */
+  const CYBERWEAPONS = [{ n: 22, base: "Flame thrower", load: "napalm", pack: "cyberpunk2020.cyberweapons" }];
+  for (const r of CYBERWEAPONS) {
+    const plainDoomed = actor.items.filter(i => i.type === "cyberware" && i.name === r.base && !i.getFlag(SCOPE, "reviewBench"));
+    if (plainDoomed.length) await actor.deleteEmbeddedDocuments("Item", plainDoomed.map(i => i.id));
+    const pk = game.packs.get(r.pack);
+    const idx = pk ? await pk.getIndex() : null;
+    const e = idx?.find(i => i.name === r.base && i.type === "cyberware");
+    const doc = e ? await pk.getDocument(e._id) : null;
+    if (!doc) { deliveryReport.push(`${pad(r.n)} ${r.base}: NO SOURCE in ${r.pack}`); continue; }
+    const src = doc.toObject();
+    delete src._id; delete src._stats; delete src.folder; delete src.ownership; delete src.effects;
+    src._stats = { compendiumSource: doc.uuid };
+    src.name = `${pad(r.n)} · ${r.base} · ${loadLabel(r)}`;
+    src.sort = 100000 + r.n * 100;
+    src.flags = { [SCOPE]: { reviewBench: { n: r.n, base: r.base, load: r.load, kind: "cyberweapon" } } };
+    foundry.utils.setProperty(src, "system.equipped", true);
+    const [made] = await actor.createEmbeddedDocuments("Item", [src]);
+    const wsys = made._getWeaponSystem?.() ?? made.system?.CyberWorkType?.Weapon ?? {};
+    const caliber = normalizeCaliber(String(wsys.ammoType ?? "").trim());
+    if (!caliber || !modifierAppliesToCaliber(r.load, caliber)) { deliveryReport.push(`${pad(r.n)} ${made.name}: ${r.load} is not legal on "${caliber}" — no fuel item made`); continue; }
+    const system = foundry.utils.mergeObject(
+      { caliber, ammoType: caliber, quantity: STOCK, boxSize: 1, boxCost: 0 },
+      ammoModifierSystemFields(r.load), { inplace: false });
+    const [ammo] = await actor.createEmbeddedDocuments("Item", [{
+      name: `${pad(r.n)} · ${caliber} ${loadLabel(r)}`, type: "ammo", sort: 100000 + r.n * 100 - 1, system,
+      flags: { [SCOPE]: { reviewBench: { n: r.n, base: r.base, load: r.load, kind: "ammo" } } },
+    }]);
+    const capacity = Math.max(1, Math.floor(Number(wsys.shots) || 1));
+    await made.update({ "system.CyberWorkType.Weapon.ammoItemId": ammo.id, "system.CyberWorkType.Weapon.shotsLeft": capacity });
+    const fresh = actor.items.get(made.id);
+    const after = fresh?._getWeaponSystem?.() ?? {};
+    deliveryReport.push(`${pad(r.n)} ${fresh?.name} · CYBERWEAPON · attackType=${after.attackType} · fuel=${after.ammoType} · skill=${after.attackSkill}`
+      + ` · ladder=${JSON.stringify(fresh?.system?.overTime?.[0]?.ladder ?? null)} · width=${fresh?.system?.flameWidthM}m · linked=${after.ammoItemId === ammo.id} · shots=${after.shotsLeft}/${after.shots}`);
   }
 
   /* ── 5. SKILLS: the shooter must be able to HIT, or the whole walk-down draws misses ─────────── */

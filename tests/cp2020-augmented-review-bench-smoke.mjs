@@ -131,7 +131,12 @@ const setup = await page.evaluate(async (SCOPE) => {
     },
     baseline: {
       cards: game.messages.size,
-      regions: scene.regions.map(r => r.id),
+      // ⭐ THE FIXTURE REGIONS ONLY (2026-11-01). The bench is shared world state: a suite that ran before this one
+      // can leave a module zone (a pattern, a cloud) behind, and this run's own flow then removes it — the module's
+      // clocks and confirms do that — so a baseline that counted it read the restore as one region short. A region
+      // carrying the module's flags is a transient by construction and is not part of "the scene as this run found
+      // it"; the three cover fixtures carry none.
+      regions: scene.regions.filter(r => !r.flags?.[SCOPE]).map(r => r.id),
       effects: (globalThis.Sequencer?.EffectManager?.effects ?? []).length,
     },
   };
@@ -457,7 +462,11 @@ await page.evaluate(async () => {
   }
   try { Sequencer.EffectManager.endAllEffects(); } catch (e) { /* none */ }
 });
-r = await fire("12", "Review · Target");   // same reason as E
+// ⭐ FORCED, like E, and for E's reason (2026-11-01): this section reads what a shell that LANDED draws and records.
+// Unforced it read the dice — a natural 1 is a ruled fumble, which by ruling plants nothing and draws nothing, and the
+// 2026-11-01 bench battery hit exactly that (payload fumbleRuled:true, six legs red on a shot that never left). The
+// comment that stood here ("same reason as E") predated E's own forcing and had become its opposite.
+r = await fire("12", "Review · Target", { forceHit: true });
 ok("G: the pattern records the load it was thrown with", r.patterns[0]?.ammoKey === "api", `ammoKey=${r.patterns[0]?.ammoKey}`);
 ok("G: the fires are already down before the card is pressed — they ride the shot's arrival clock",
   drew(r.files, setup.keys.groundFire),
@@ -559,7 +568,7 @@ const restored = await page.evaluate(async ({ SCOPE, baselineCards, baselineRegi
       .every(w => Number(w.system.shotsLeft) === Number(w.system.shots)),
     ammoFull: actor.itemTypes.ammo.filter(a => a.getFlag(SCOPE, "reviewBench"))
       .every(a => Number(a.system.quantity) === 60),
-    regions: scene.regions.map(r => r.name),
+    regions: scene.regions.filter(r => !r.flags?.[SCOPE]).map(r => r.name),   // the same set the baseline counted
     // ⚠ THE SHOT RAIL'S TRANSIENTS ONLY. Persistent condition overlays (module/fx/status-fx.js) are
     // drawn for as long as the condition is on the figure and are meant to still be there afterwards,
     // so a figure that is legitimately burning would otherwise fail this leg for doing its job. What
