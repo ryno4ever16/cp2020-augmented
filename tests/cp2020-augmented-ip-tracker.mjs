@@ -377,6 +377,7 @@ try {
       ok("the strip counts pending IP", num(strip?.querySelector(".cp-ip-pipe-pending")) === 3, num(strip?.querySelector(".cp-ip-pipe-pending")));
       ok("the strip counts banked IP", num(strip?.querySelector(".cp-ip-pipe-banked")) === 38, num(strip?.querySelector(".cp-ip-pipe-banked")));
       ok("the strip reads left to right through the pipeline", strip?.querySelectorAll(".cp-ip-pipe-arrow").length === 2, strip?.querySelectorAll(".cp-ip-pipe-arrow").length);
+      ok("the pool joins the strip after the banks with a plus, not an arrow", strip?.querySelectorAll(".cp-ip-pipe-join").length === 1 && !!strip?.querySelector(".cp-ip-pipe-join + .cp-ip-pipe-pool"), strip?.querySelectorAll(".cp-ip-pipe-join").length);
 
       // (a) the queue is the section that grows, and it scrolls rather than pushing the footer out.
       const queueBox = root()?.querySelector(".cp-ip-queue");
@@ -879,6 +880,96 @@ try {
     return { checks };
   });
   failures += report("8 — The skill-level row's write path enforces the lock", S8.checks);
+
+
+  // ── 10 — THE POOL: the Balances boxes write on a fresh window, the strip counts the pool, and a PLAYER sees it on
+  //    the sheet under RAW tracking (table report 2026-11-19: "as I tried to add more points to that pool, the number
+  //    wouldn't update"; "if there's currently a pool, they have no way of seeing it"). Rig-proven before the fix:
+  //    the pool/bank change listeners were bound inside _applyBalanceFilter (filter keystrokes only); the sheet header
+  //    printed the pool only with RAW off; the pipeline strip had no pool figure. ──
+  const S10 = { checks: [] };
+  let pagePlayer = null;
+  let s10Prev = null;
+  try {
+    const fx = await page.evaluate(async () => {
+      const SCOPE = "cp2020-augmented";
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const checks = [];
+      const push = (name, pass, got) => checks.push({ name, pass: !!pass, got });
+      const prev = {}; for (const k of ["ipRawTracking", "ipAwardModel"]) prev[k] = game.settings.get(SCOPE, k);
+      await game.settings.set(SCOPE, "ipRawTracking", true);
+      await game.settings.set(SCOPE, "ipAwardModel", "manual");
+      for (const u of game.users.filter(u => u.name === "__PW__IpPlayer")) await u.delete().catch(() => {});
+      const user = await User.create({ name: "__PW__IpPlayer", role: 1 });
+      for (const x of game.actors.filter(x => x.name === "__PW__ IP Pool")) await x.delete().catch(() => {});
+      const actor = await Actor.create({ name: "__PW__ IP Pool", type: "character", ownership: { default: 0, [user.id]: 3 } });
+      const IP = await import("/modules/cp2020-augmented/module/ip/ip.js");
+      const T = await import("/modules/cp2020-augmented/module/ip/tracker.js");
+      push("fixture is a tracked (player-owned) character", IP.isTrackedActor(actor), actor.hasPlayerOwner);
+      const sk = actor.items.find(i => i.type === "skill" && i.name === "Handgun");
+      await sk.setFlag(SCOPE, "ip", 3);
+      await actor.setFlag(SCOPE, "ipPool", 5);
+      const app = new T.IpTracker(); await app.render(true); await sleep(900);
+      const root = app.element;
+      const poolEl = () => root.querySelector(`.cp-ip-pool[data-actor-id="${actor.id}"]`);
+      push("the fresh window shows the pool box at 5", poolEl()?.value === "5", poolEl()?.value);
+      // 1. fresh window, no filter typed: the pool box must WRITE
+      poolEl().value = "25"; poolEl().dispatchEvent(new Event("change", { bubbles: true })); await sleep(700);
+      push("fresh window: a changed pool box writes the actor's pool (25)", actor.getFlag(SCOPE, "ipPool") === 25, actor.getFlag(SCOPE, "ipPool"));
+      // 2. the bank box, inside the opened character block, writes too
+      root.querySelector(`.cp-ip-bal-block[data-actor-id="${actor.id}"] [data-action="ipOpenActor"]`)?.click(); await sleep(200);
+      const bankEl = root.querySelector(`.cp-ip-bal-skill[data-skill-id="${sk.id}"] .cp-ip-bank`);
+      push("the opened block shows the skill's bank box at 3", bankEl?.value === "3", bankEl?.value);
+      if (bankEl) { bankEl.value = "8"; bankEl.dispatchEvent(new Event("change", { bubbles: true })); await sleep(700); }
+      push("fresh window: a changed bank box writes the skill's bank (8)", actor.items.get(sk.id).getFlag(SCOPE, "ip") === 8, actor.items.get(sk.id).getFlag(SCOPE, "ip"));
+      // 3. the mechanism: the filter routine no longer owns the edit listeners (it ran per keystroke)
+      const filterSrc = String(app._applyBalanceFilter);
+      push("the balance filter routine binds no pool/bank listener", !filterSrc.includes("cp-ip-pool") && !filterSrc.includes("cp-ip-bank"), filterSrc.includes("cp-ip-pool"));
+      // 4. the strip counts the pool as a store beside the banks
+      await app.render(false); await sleep(600);
+      const strip = app.element.querySelector(".cp-ip-pipeline")?.textContent.replace(/\s+/g, " ").trim() ?? "";
+      push("the pipeline strip carries a Pool figure", /Pool\s*25/.test(strip) && !!app.element.querySelector(".cp-ip-pipe-pool"), strip);
+      push("the strip's banked figure is labelled as the skills' banks", /Banked \(skills\)\s*8/.test(strip), strip);
+      // 5. the GM's own sheet view under RAW ON prints the pool in the skills-tab header
+      await actor.sheet.render(true); await sleep(1000);
+      const poolSpan = actor.sheet.element?.querySelector(".cp2020ae-ip-skills-header .cp2020ae-ip-pool");
+      const hdr = poolSpan?.textContent.replace(/\s+/g, " ").trim() ?? "";
+      push("RAW ON: the skills-tab header prints the pool", /IP Pool:\s*25/.test(hdr), hdr || "(absent)");
+      push("the header's pool hint is localized", !!poolSpan && !(poolSpan.getAttribute("title") ?? "").includes("CYBERPUNK."), poolSpan?.getAttribute("title") ?? "(absent)");
+      try { await app.close(); } catch (e) {}
+      try { await actor.sheet.close(); } catch (e) {}
+      return { checks, actorId: actor.id, prev };
+    });
+    s10Prev = fx.prev;
+    S10.checks.push(...fx.checks);
+    // 6. THE PLAYER's view: a second session as the owner, RAW still on
+    pagePlayer = await (await browser.newContext({ viewport: { width: 1200, height: 900 } })).newPage();
+    pagePlayer.on("pageerror", (e) => pageErrors.push("P: " + String(e?.message || e)));
+    pagePlayer.on("console", (m) => { if (m.type() === "error") pageErrors.push("P: " + m.text()); });
+    await joinAs(pagePlayer, /^__PW__IpPlayer$/, [""]);
+    const seen = await pagePlayer.evaluate(async (actorId) => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const actor = game.actors.get(actorId);
+      await actor.sheet.render(true); await sleep(1200);
+      const el = actor.sheet.element?.querySelector(".cp2020ae-ip-skills-header .cp2020ae-ip-pool");
+      const out = { isGM: game.user.isGM, owner: actor.isOwner, header: el?.textContent.replace(/\s+/g, " ").trim() ?? "(absent)", raw: game.settings.get("cp2020-augmented", "ipRawTracking") };
+      try { await actor.sheet.close(); } catch (e) {}
+      return out;
+    }, fx.actorId);
+    S10.checks.push({ name: "player session: not a GM, owns the figure", pass: !seen.isGM && seen.owner, got: JSON.stringify(seen) });
+    S10.checks.push({ name: "player session, RAW ON: the player sees the pool in the skills-tab header", pass: /IP Pool:\s*25/.test(seen.header), got: seen.header });
+  } catch (e) {
+    S10.checks.push({ name: "section 10 ran to completion", pass: false, got: String(e?.message ?? e) });
+  } finally {
+    try { await pagePlayer?.context()?.close(); } catch (e) {}
+    await page.evaluate(async (prev) => {
+      const SCOPE = "cp2020-augmented";
+      for (const x of game.actors.filter(x => x.name === "__PW__ IP Pool")) await x.delete().catch(() => {});
+      for (const u of game.users.filter(u => u.name === "__PW__IpPlayer")) await u.delete().catch(() => {});
+      for (const [k, v] of Object.entries(prev ?? {})) { try { await game.settings.set(SCOPE, k, v); } catch (e) {} }
+    }, s10Prev).catch(() => {});
+  }
+  failures += report("10 — The pool: Balances boxes write on a fresh window, the strip counts it, a player sees it", S10.checks);
 
   const clean = pageErrors.length === 0;
   console.log(`\n  [${clean ? "PASS" : "FAIL"}] ${"0 console errors".padEnd(62)} got=${pageErrors.length}`);

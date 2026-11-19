@@ -19,10 +19,12 @@
       extraClasses="skill-sort"}}
 </div>
 
-{{!-- IP tracker header: Simple-mode pool + the skill-lock toggle (when the IP system is on). --}}
+{{!-- IP tracker header: the character's IP POOL (every mode — until 2026-11-19 it printed only with RAW
+      tracking off, so a player under the standard preset never saw it) + the skill-lock toggle (when the IP
+      system is on). --}}
 {{#if ip.enabled}}
 <div class="cp2020ae-ip-skills-header flexrow">
-    {{#if ip.simple}}<span class="cp2020ae-ip-pool" title="{{CPLocal 'IpPool'}}">{{CPLocal "IpPool"}}: <b>{{ip.pool}}</b></span>{{/if}}
+    <span class="cp2020ae-ip-pool" title="{{CPLocal 'IpPoolSheetHint'}}">{{CPLocal "IpPool"}}: <b>{{ip.pool}}</b></span>
     <span class="cp2020ae-ip-spacer"></span>
     <button type="button" class="cp2020ae-ip-lock-toggle" title="{{CPLocal 'IpSkillLockToggle'}} ({{ip.lockMode}})">{{#if ip.locked}}🔒{{else}}🔓{{/if}} {{CPLocal "IpSkillLockToggle"}}</button>
 </div>

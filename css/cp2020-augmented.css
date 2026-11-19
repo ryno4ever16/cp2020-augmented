@@ -107,7 +107,7 @@
 }
 .cp-ip-tracker .cp-ip-pipe-step { flex: 0 0 auto; white-space: nowrap; opacity: 0.85; }
 .cp-ip-tracker .cp-ip-pipe-step b { opacity: 1; color: #c0a062; }
-.cp-ip-tracker .cp-ip-pipe-arrow { flex: 0 0 auto; opacity: 0.5; }
+.cp-ip-tracker .cp-ip-pipe-arrow, .cp-ip-tracker .cp-ip-pipe-join { flex: 0 0 auto; opacity: 0.5; }
 /* Queue rows. One row per character+skill; repeats hide behind a count and open in place. */
 .cp-ip-tracker .cp-ip-row { padding: 2px 4px; }
 .cp-ip-tracker .cp-ip-row-main { align-items: center; gap: 6px; }

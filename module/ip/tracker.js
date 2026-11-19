@@ -89,6 +89,7 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
     const balances = [];
     let pendingTotal = 0;
     let bankedTotal = 0;
+    let poolTotal = 0;      // the characters' unattributed IP, a store beside the banks (not a pipeline stage)
     for (const a of game.actors.filter(x => isTrackedActor(x))) {
       const skills = [];
       let bankTotal = 0;
@@ -102,6 +103,7 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
         if (bank > 0 || pend > 0) skills.push({ skillId: s.id, skillName: s.name, bank, pending: pend });
       }
       const pool = poolForActor(a);
+      poolTotal += pool;
       if (pool > 0 || skills.length) {
         skills.sort((x, y) => x.skillName.localeCompare(y.skillName));
         balances.push({ actorId: a.id, actorName: a.name, pool, bankTotal, skills, open: this._openActors.has(a.id) });
@@ -125,6 +127,7 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
       hasBalances: balances.length > 0,
       pendingTotal,
       bankedTotal,
+      poolTotal,
       filter: this._filter,
     };
   }
@@ -164,6 +167,21 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
       });
       if (this._filter) this._applyBalanceFilter();
     }
+    // GM correction: edit a skill's banked IP or an actor's pool to an absolute value (add or remove).
+    // No re-render — the field already shows the typed value, and a re-render would steal focus.
+    // Bound HERE, once per render. Until 2026-11-19 these lived inside _applyBalanceFilter, which runs
+    // only when the filter box is typed in — so on a fresh window the boxes wrote nothing, and every
+    // keystroke in the filter bound them again (table report: "the number wouldn't update").
+    root.querySelectorAll(".cp-ip-bank").forEach(el => el.addEventListener("change", async (ev) => {
+      const r = ev.currentTarget.closest("[data-skill-id]");
+      const actor = game.actors.get(r?.dataset?.actorId);
+      const skill = actor?.items.get(r?.dataset?.skillId);
+      if (skill) await setSkillBank(skill, ev.currentTarget.value);
+    }));
+    root.querySelectorAll(".cp-ip-pool").forEach(el => el.addEventListener("change", async (ev) => {
+      const actor = game.actors.get(ev.currentTarget.dataset?.actorId);
+      if (actor) await setActorPool(actor, ev.currentTarget.value);
+    }));
   }
 
   /**
@@ -189,18 +207,6 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
       if (skills) skills.classList.toggle("cp-hidden", term ? false : !this._openActors.has(block.dataset.actorId));
     }
 
-    // GM correction: edit a skill's banked IP or an actor's pool to an absolute value (add or remove).
-    // No re-render — the field already shows the typed value, and a re-render would steal focus.
-    root.querySelectorAll(".cp-ip-bank").forEach(el => el.addEventListener("change", async (ev) => {
-      const r = ev.currentTarget.closest("[data-skill-id]");
-      const actor = game.actors.get(r?.dataset?.actorId);
-      const skill = actor?.items.get(r?.dataset?.skillId);
-      if (skill) await setSkillBank(skill, ev.currentTarget.value);
-    }));
-    root.querySelectorAll(".cp-ip-pool").forEach(el => el.addEventListener("change", async (ev) => {
-      const actor = game.actors.get(ev.currentTarget.dataset?.actorId);
-      if (actor) await setActorPool(actor, ev.currentTarget.value);
-    }));
   }
 
   // ---------- actions (static, bound by V2 via data-action) ----------

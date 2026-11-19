@@ -23,6 +23,9 @@
         <span class="cp-ip-pipe-step cp-ip-pipe-pending">{{localize "CYBERPUNK.IpPipePending"}} <b>{{pendingTotal}}</b></span>
         <span class="cp-ip-pipe-arrow">→</span>
         <span class="cp-ip-pipe-step cp-ip-pipe-banked">{{localize "CYBERPUNK.IpPipeBanked"}} <b>{{bankedTotal}}</b></span>
+        {{!-- The pool is a store BESIDE the banks, not a stage after them: "+", not "→". --}}
+        <span class="cp-ip-pipe-join">+</span>
+        <span class="cp-ip-pipe-step cp-ip-pipe-pool">{{localize "CYBERPUNK.IpPipePool"}} <b>{{poolTotal}}</b></span>
     </div>
 
     {{!-- QUEUE. Simple mode has no per-skill attribution and therefore no queue at all, so the whole
