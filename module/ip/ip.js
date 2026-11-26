@@ -308,7 +308,64 @@ export function recordSkillRoll(payload) {
  */
 export function isTrackedActor(actorOrId) {
   const actor = typeof actorOrId === "string" ? game.actors?.get(actorOrId) : actorOrId;
-  return !!actor?.hasPlayerOwner;
+  if (!actor) return false;
+  const pin = ipTrackedPin(actor);
+  if (pin !== null) return pin;
+  return !!actor.hasPlayerOwner;
+}
+
+/**
+ * The referee's explicit pin on the tracked set (actor flag `ipTracked`): `true` tracks a figure no player owns (an
+ * NPC the table advances, a debug figure), `false` leaves out a figure a player does own. Absent (`null`) means the
+ * ownership rule decides. Table request 2026-11-25: "a way to
+ * add or remove players tracked by the IP tracker window".
+ */
+export function ipTrackedPin(actor) {
+  const v = actor?.getFlag?.(SCOPE, "ipTracked");
+  return v === true || v === false ? v : null;
+}
+
+/** Pin a figure in (`true`), out (`false`), or hand it back to the ownership rule (`null`). */
+export async function setIpTracked(actor, value) {
+  if (!actor) return false;
+  if (value === null || value === undefined) await actor.unsetFlag(SCOPE, "ipTracked").catch(() => {});
+  else await actor.setFlag(SCOPE, "ipTracked", value === true);
+  return true;
+}
+
+/** Every figure the tracked-set dialog may offer: characters and npcs. */
+export function trackableActors() {
+  return game.actors.filter(a => a.type === "character" || a.type === "npc");
+}
+
+/**
+ * Whether any IP at all sits on a figure — the pool, a skill's bank or its pending. The ledger lists such a figure
+ * even when it is not tracked, so IP can always be seen and cleared: a figure dropped from the tracked set used to
+ * vanish from the ledger with its IP still on it.
+ */
+export function actorCarriesIp(actor) {
+  if (!actor) return false;
+  if (actorPool(actor) > 0) return true;
+  return actor.items.some(s => s.type === "skill" && (skillIp(s) > 0 || skillPending(s) > 0));
+}
+
+/** Referee cleanup: zero the pool and every skill's banked + pending IP, one embedded write and one flag write.
+ *  Returns what it removed. */
+export async function clearActorIp(actor) {
+  if (!actor) return null;
+  const removed = { pool: actorPool(actor), bank: 0, pending: 0 };
+  const updates = [];
+  for (const s of actor.items) {
+    if (s.type !== "skill") continue;
+    const bank = skillIp(s), pend = skillPending(s);
+    if (!bank && !pend) continue;
+    removed.bank += bank; removed.pending += pend;
+    updates.push({ _id: s.id, [`flags.${SCOPE}.ip`]: 0, [`flags.${SCOPE}.ipPending`]: 0 });
+  }
+  if (updates.length) await actor.updateEmbeddedDocuments("Item", updates);
+  if (removed.pool) await actor.setFlag(SCOPE, "ipPool", 0);
+  _rerenderTracker();
+  return removed;
 }
 
 /**

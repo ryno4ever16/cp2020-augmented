@@ -8,6 +8,7 @@
 
     <div class="flexrow cp-ip-toolbar">
         <button type="button" data-action="ipManual" title="{{localize "CYBERPUNK.IpManualAddTip"}}">＋ {{localize "CYBERPUNK.IpManualAdd"}}</button>
+        <button type="button" data-action="ipTracked" title="{{localize "CYBERPUNK.IpTrackedBtnTip"}}">👥 {{localize "CYBERPUNK.IpTrackedBtn"}}</button>
         <span class="cp-ip-toolbar-pad"></span>
         {{#unless (equals throttle "off")}}<button type="button" data-action="ipReset" title="{{localize "CYBERPUNK.IpThrottleResetTip"}}">↻ {{localize "CYBERPUNK.IpThrottleResetBtn"}}</button>{{/unless}}
         {{#unless simple}}{{#if rowCount}}<button type="button" data-action="ipClear" title="{{localize "CYBERPUNK.IpClearTip"}}">✕ {{localize "CYBERPUNK.IpClear"}}</button>{{/if}}{{/unless}}
@@ -77,7 +78,8 @@
     </div>
     {{/unless}}
 
-    {{!-- BALANCES. One collapsed line per character (pool + everything banked); it opens to the
+    {{!-- BALANCES. One collapsed line per character (pool + everything banked) — tracked figures, and any
+          untracked figure that still carries IP (marked, so it can be cleared); it opens to the
           skills carrying IP. Pool + banked are GM-editable absolute values; pending is read-only. --}}
     {{!-- The pending total lives in the strip above; repeating it in the heading was the old window's
           only place to put it. --}}
@@ -93,10 +95,12 @@
                 <span class="cp-ip-bal-toggle" data-action="ipOpenActor" title="{{localize "CYBERPUNK.IpBalancesOpenTip"}}">
                     <i class="fas fa-caret-right cp-ip-bal-caret"></i> <b>{{b.actorName}}</b>
                 </span>
+                {{#unless b.tracked}}<span class="cp-ip-bal-untracked" title="{{localize "CYBERPUNK.IpNotTrackedTip"}}">{{localize "CYBERPUNK.IpNotTracked"}}</span>{{/unless}}
                 <span class="cp-ip-bal-sum" title="{{localize "CYBERPUNK.IpBankHint"}}">{{localize "CYBERPUNK.IpBanked"}} {{b.bankTotal}}</span>
                 <label title="{{localize "CYBERPUNK.IpPoolHint"}}">{{localize "CYBERPUNK.IpPool"}}
                     <input type="number" class="cp-ip-pool" data-actor-id="{{b.actorId}}" value="{{b.pool}}" min="0"/>
                 </label>
+                <button type="button" class="cp-ip-bal-clear" data-action="ipClearActor" title="{{localize "CYBERPUNK.IpClearActorTip"}}">✕</button>
             </div>
             <div class="cp-ip-bal-skills{{#unless b.open}} cp-hidden{{/unless}}">
                 {{#each b.skills as |s|}}

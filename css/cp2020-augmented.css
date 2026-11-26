@@ -137,6 +137,19 @@
 .cp-ip-tracker .cp-ip-balances label { flex: 0 0 auto; font-size: 0.8em; opacity: 0.85; }
 .cp-ip-tracker .cp-ip-pool, .cp-ip-tracker .cp-ip-bank { width: 54px; }
 .cp-ip-tracker .cp-ip-pend-badge { flex: 0 0 auto; color: #ffcc00; font-size: 0.85em; opacity: 0.9; }
+/* A figure listed for the IP it still carries though it is not tracked (2026-11-25), and the per-figure clear. */
+.cp-ip-tracker .cp-ip-bal-untracked { flex: 0 0 auto; font-size: 0.78em; opacity: 0.6; white-space: nowrap; }
+.cp-ip-tracker .cp-ip-bal-clear { flex: 0 0 auto; width: auto; min-width: max-content; white-space: nowrap; opacity: 0.7; }
+.cp-ip-tracker .cp-ip-bal-clear:hover { opacity: 1; color: #d1502f; }
+/* The tracked-set dialog: one flex row per figure (the checkbox-stack idiom); the list caps its own height so it
+   scrolls by itself whatever the dialog's wrappers do. */
+.application.cp-ip-tracked-dialog { min-width: 360px; }
+.cp-ip-tracked-lead { margin: 0 0 8px; font-size: 0.9em; opacity: 0.85; }
+.cp-ip-tracked-list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow-y: auto; }
+.cp-ip-tracked-row { display: flex; align-items: center; gap: 6px; width: 100%; cursor: pointer; }
+.cp-ip-tracked-row input[type=checkbox] { flex: 0 0 auto; margin: 0; }
+.cp-ip-tracked-name { flex: 1 1 auto; min-width: 0; }
+.cp-ip-tracked-note { flex: 0 0 auto; font-size: 0.78em; opacity: 0.6; white-space: nowrap; }
 /* Layout (scoped to out-specify Foundry core's .flexrow{align-items:center} + .flexcol>*{flex:none}). */
 .cp-catalog .window-content { display: flex; flex-direction: column; }
 .cp-catalog .cp-catalog-window { display: flex; flex-direction: column; height: 100%; min-height: 0; }

@@ -1,7 +1,8 @@
 import {
   getQueue, queueRolls, pruneOrphanQueue, pruneQueueRoll, updateQueueRow, resolveQueueRow,
   dismissQueueRow, clearQueue, applyPending, resetThrottle, awardPending, addToPool, pendingForSkill,
-  bankForSkill, poolForActor, setActorPool, setSkillBank, isTrackedActor
+  bankForSkill, poolForActor, setActorPool, setSkillBank, isTrackedActor, ipTrackedPin, setIpTracked,
+  trackableActors, actorCarriesIp, clearActorIp
 } from "./ip.js";
 import { ipRawTracking, ipAwardModel, ipThrottle, ipAutoBaselineAmount } from "../settings.js";
 import { localize } from "../utils.js";
@@ -44,6 +45,8 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
       ipManual: IpTracker._onManual,
       ipAward:  IpTracker._onAward,
       ipSkip:   IpTracker._onSkip,
+      ipTracked: IpTracker._onTracked,
+      ipClearActor: IpTracker._onClearActor,
     },
   };
 
@@ -90,7 +93,9 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
     let pendingTotal = 0;
     let bankedTotal = 0;
     let poolTotal = 0;      // the characters' unattributed IP, a store beside the banks (not a pipeline stage)
-    for (const a of game.actors.filter(x => isTrackedActor(x))) {
+    // Every tracked figure — and any figure that still CARRIES IP though it is not tracked, so a pool or a
+    // bank can always be seen and cleared (a figure dropped from the set used to vanish with its IP on it).
+    for (const a of game.actors.filter(x => isTrackedActor(x) || actorCarriesIp(x))) {
       const skills = [];
       let bankTotal = 0;
       for (const s of a.items) {
@@ -106,7 +111,7 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
       poolTotal += pool;
       if (pool > 0 || skills.length) {
         skills.sort((x, y) => x.skillName.localeCompare(y.skillName));
-        balances.push({ actorId: a.id, actorName: a.name, pool, bankTotal, skills, open: this._openActors.has(a.id) });
+        balances.push({ actorId: a.id, actorName: a.name, pool, bankTotal, skills, open: this._openActors.has(a.id), tracked: isTrackedActor(a) });
       }
     }
     balances.sort((x, y) => x.actorName.localeCompare(y.actorName));
@@ -300,6 +305,73 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
     await pruneQueueRoll(rowId, rollId);
   }
 
+
+  /** The tracked-set dialog (toolbar). */
+  static _onTracked(event, target) {
+    this._trackedDialog();
+  }
+
+  /** Zero one figure's pool, banks and pending after a confirm — the referee's cleanup for a debug figure or a
+   *  mis-award too wide for the boxes. */
+  static async _onClearActor(event, target) {
+    const actor = game.actors.get(target.closest(".cp-ip-bal-block")?.dataset?.actorId);
+    if (!actor) return;
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: localize("IpClearActorTitle", { name: actor.name }) },
+      content: `<p>${localize("IpClearActorBody", { name: actor.name })}</p>`,
+      yes: { callback: () => true },
+      no: { default: true, callback: () => false },
+    });
+    if (!ok) return;
+    const removed = await clearActorIp(actor);
+    if (removed) ui.notifications?.info(localize("IpClearedActor", { name: actor.name, ...removed }));
+    this.render(false);
+  }
+
+  /**
+   * Who the tracker follows: one row per character or npc (machines excluded), ticked by the effective rule. Saving
+   * writes a PIN only where the tick differs from what ownership says, and clears the pin where it agrees — so a
+   * figure left at its default carries no flag, and a player-owned figure later unassigned is tracked no more
+   * unless the referee pinned it. Singleton, like the manual add.
+   */
+  async _trackedDialog() {
+    if (_trackedDlg?.rendered) { (_trackedDlg.bringToFront ?? _trackedDlg.bringToTop)?.call(_trackedDlg); return _trackedDlg; }
+    const actors = trackableActors().sort((x, y) => x.name.localeCompare(y.name));
+    const rows = actors.map(a => {
+      const pin = ipTrackedPin(a);
+      const noteKey = pin === true ? "IpTrackedPinnedIn" : pin === false ? "IpTrackedPinnedOut" : a.hasPlayerOwner ? "IpTrackedByOwner" : "IpTrackedNoOwner";
+      return { id: a.id, name: a.name, tracked: isTrackedActor(a), note: localize(noteKey), title: localize(noteKey + "Tip") };
+    });
+    const renderTemplate = foundry?.applications?.handlebars?.renderTemplate ?? globalThis.renderTemplate;
+    const content = await renderTemplate("modules/cp2020-augmented/templates/ip/tracked.hbs", { rows });
+    _trackedDlg = new foundry.applications.api.DialogV2({
+      window: { title: localize("IpTrackedTitle"), resizable: true },
+      position: { width: 420 },
+      classes: ["cyberpunk", "cp-ip-tracked-dialog"],
+      content,
+      buttons: [
+        {
+          action: "save",
+          label: localize("IpTrackedSave"),
+          default: true,
+          callback: async (ev, btn, dialog) => {
+            const boxes = [...dialog.element.querySelectorAll('input[name="tracked"]')];
+            for (const box of boxes) {
+              const a = game.actors.get(box.value);
+              if (!a) continue;
+              const wanted = box.checked;
+              await setIpTracked(a, wanted === !!a.hasPlayerOwner ? null : wanted);
+            }
+            this.render(false);
+          },
+        },
+        { action: "cancel", label: localize("Cancel") },
+      ],
+    });
+    await _trackedDlg.render({ force: true });
+    return _trackedDlg;
+  }
+
   /** Manual add: pick an actor, then a skill (RAW mode), then an IP amount (or add to the pool in
    *  simple mode). Singleton — re-invoking focuses the open dialog instead of stacking a new one. */
   async _manualAdd() {
@@ -375,6 +447,7 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
 
 let _ipTracker = null;
 let _manualDlg = null;
+let _trackedDlg = null;
 
 /** Open (or focus) the GM IP Tracker. GM-only. */
 export function openIpTracker() {

@@ -1,0 +1,18 @@
+{{!--
+  Tracked-set dialog (DialogV2 content, rendered from IpTracker._trackedDialog()). One row per figure the tracker could
+  follow: a tick means the figure earns IP (its rolls queue, the manual add offers it, the ledger lists it). The note
+  says why it stands where it does — owned by a player, no player owner, or pinned by the referee. Rows arrive as a
+  data array; the template owns the markup. Root is a <div>: DialogV2 provides the form.
+--}}
+<div class="cp-ip-tracked">
+  <p class="cp-ip-tracked-lead">{{CPLocal "IpTrackedLead"}}</p>
+  <div class="cp-ip-tracked-list">
+    {{#each rows as |r|}}
+    <label class="cp-ip-tracked-row" title="{{r.title}}">
+      <input type="checkbox" name="tracked" value="{{r.id}}" {{#if r.tracked}}checked{{/if}}/>
+      <span class="cp-ip-tracked-name">{{r.name}}</span>
+      <span class="cp-ip-tracked-note">{{r.note}}</span>
+    </label>
+    {{/each}}
+  </div>
+</div>

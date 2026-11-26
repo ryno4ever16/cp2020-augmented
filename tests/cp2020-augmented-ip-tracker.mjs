@@ -971,6 +971,118 @@ try {
   }
   failures += report("10 — The pool: Balances boxes write on a fresh window, the strip counts it, a player sees it", S10.checks);
 
+
+  // ── 11 — THE TRACKED SET IS THE REFEREE'S (table request 2026-11-25: "a way to add or remove players tracked by the IP
+  //    tracker window"; "I added some IP to my debug actor in live and I can't remove it now"). Before: the set was
+  //    ownership alone, and a figure outside it was absent from the ledger with its IP still on it. Now: a per-figure pin in
+  //    either direction, a dialog to set it, a ledger that keeps any IP-carrying figure visible and editable, and a per-figure
+  //    Clear IP. ──
+  const S11 = await page.evaluate(async () => {
+    const SCOPE = "cp2020-augmented";
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const checks = [];
+    const push = (name, pass, got) => checks.push({ name, pass: !!pass, got });
+    const D2 = foundry.applications.api.DialogV2;
+    const confirmWas = D2.confirm;
+    let npc = null, pc = null, user = null, app = null; const prev = {};
+    try {
+      for (const k of ["ipRawTracking", "ipAwardModel", "ipQueue", "ipNeglectMuted"]) prev[k] = game.settings.get(SCOPE, k);
+      await game.settings.set(SCOPE, "ipRawTracking", true);
+      await game.settings.set(SCOPE, "ipAwardModel", "manual");
+      await game.settings.set(SCOPE, "ipNeglectMuted", true);
+      await game.settings.set(SCOPE, "ipQueue", []);
+      const IP = await import("/modules/cp2020-augmented/module/ip/ip.js");
+      const T = await import("/modules/cp2020-augmented/module/ip/tracker.js");
+      for (const u of game.users.filter(u => u.name === "__PW__IpPinUser")) await u.delete().catch(() => {});
+      user = await User.create({ name: "__PW__IpPinUser", role: 1 });
+      for (const x of game.actors.filter(x => /^__PW__ IP Pin/.test(x.name))) await x.delete().catch(() => {});
+      npc = await Actor.create({ name: "__PW__ IP Pin NPC", type: "npc" });
+      pc = await Actor.create({ name: "__PW__ IP Pin PC", type: "character", ownership: { default: 0, [user.id]: 3 } });
+      push("by ownership: the player's figure is tracked, the unowned npc is not", IP.isTrackedActor(pc) && !IP.isTrackedActor(npc), `pc=${IP.isTrackedActor(pc)} npc=${IP.isTrackedActor(npc)}`);
+      push("neither carries a pin by default", IP.ipTrackedPin(pc) === null && IP.ipTrackedPin(npc) === null, `${IP.ipTrackedPin(pc)} ${IP.ipTrackedPin(npc)}`);
+
+      // 1. stranded IP on an UNTRACKED figure: the ledger lists it, marks it, and its boxes write
+      const npcSkill = npc.items.find(i => i.type === "skill") ?? null;
+      await npc.setFlag(SCOPE, "ipPool", 4);
+      if (npcSkill) await npcSkill.setFlag(SCOPE, "ip", 2);
+      app = new T.IpTracker(); await app.render(true); await sleep(900);
+      const block = () => app.element?.querySelector(`.cp-ip-bal-block[data-actor-id="${npc.id}"]`);
+      push("the ledger lists an untracked figure that carries IP", !!block(), !!block());
+      push("the ledger marks it as not tracked", !!block()?.querySelector(".cp-ip-bal-untracked"), block()?.querySelector(".cp-ip-bal-untracked")?.textContent);
+      const poolBox = block()?.querySelector(".cp-ip-pool");
+      if (poolBox) { poolBox.value = "0"; poolBox.dispatchEvent(new Event("change", { bubbles: true })); await sleep(700); }
+      push("its pool box writes (4 → 0) though it is not tracked", npc.getFlag(SCOPE, "ipPool") === 0, npc.getFlag(SCOPE, "ipPool"));
+
+      // 2. Clear IP: confirmed → pool, bank and pending all 0; the cleared, untracked figure leaves the ledger
+      await npc.setFlag(SCOPE, "ipPool", 9);
+      if (npcSkill) await npcSkill.setFlag(SCOPE, "ipPending", 3);
+      await app.render(false); await sleep(600);
+      D2.confirm = async () => true;
+      block()?.querySelector('[data-action="ipClearActor"]')?.click(); await sleep(1000);
+      D2.confirm = confirmWas;
+      const bankAfter = npcSkill ? (npc.items.get(npcSkill.id)?.getFlag(SCOPE, "ip") ?? 0) : 0;
+      const pendAfter = npcSkill ? (npc.items.get(npcSkill.id)?.getFlag(SCOPE, "ipPending") ?? 0) : 0;
+      push("Clear IP zeroes the pool and every bank and pending after the confirm", npc.getFlag(SCOPE, "ipPool") === 0 && bankAfter === 0 && pendAfter === 0, `pool=${npc.getFlag(SCOPE, "ipPool")} bank=${bankAfter} pending=${pendAfter}`);
+      await app.render(false); await sleep(600);
+      push("a cleared, untracked figure leaves the ledger", !block(), !!block());
+
+      // 3. pin the npc IN: tracked, its roll queues, the manual add offers it
+      await IP.setIpTracked(npc, true);
+      push("pinned in: the unowned npc is tracked", IP.isTrackedActor(npc) === true, IP.isTrackedActor(npc));
+      const qBefore = IP.getQueue().length;
+      await IP.recordSkillRoll({ actorId: npc.id, skillId: npcSkill?.id ?? "", actorName: npc.name, skillName: npcSkill?.name ?? "", total: 15, userId: game.user.id });
+      await sleep(600);
+      push("pinned in: its skill roll queues", IP.getQueue().length === qBefore + 1 && IP.getQueue().some(r => r.actorId === npc.id), `${qBefore} → ${IP.getQueue().length}`);
+      const dlg = await app._manualAdd(); await sleep(500);
+      const offered = [...(dlg?.element?.querySelectorAll('[name="actor"] option') ?? [])].map(o => o.value);
+      push("pinned in: the manual add offers it", offered.includes(npc.id), offered.length);
+      try { await dlg?.close(); } catch (e) {}
+
+      // 4. pin the player's figure OUT: not tracked, its roll does not queue, the manual add omits it
+      await IP.setIpTracked(pc, false);
+      push("pinned out: the player's figure is not tracked", IP.isTrackedActor(pc) === false, IP.isTrackedActor(pc));
+      const q2 = IP.getQueue().length;
+      const pcSkill = pc.items.find(i => i.type === "skill");
+      await IP.recordSkillRoll({ actorId: pc.id, skillId: pcSkill?.id ?? "", actorName: pc.name, skillName: pcSkill?.name ?? "", total: 12, userId: game.user.id });
+      await sleep(600);
+      push("pinned out: its roll does not queue", IP.getQueue().length === q2, `${q2} → ${IP.getQueue().length}`);
+      const dlg2 = await app._manualAdd(); await sleep(500);
+      const offered2 = [...(dlg2?.element?.querySelectorAll('[name="actor"] option') ?? [])].map(o => o.value);
+      push("pinned out: the manual add omits it", !offered2.includes(pc.id), offered2.includes(pc.id));
+      try { await dlg2?.close(); } catch (e) {}
+
+      // 5. the Tracked… dialog: pre-ticked by the effective rule; a save that matches ownership clears the pins
+      const tdlg = await app._trackedDialog(); await sleep(700);
+      const box = (d, id) => d?.element?.querySelector(`input[name="tracked"][value="${id}"]`);
+      push("the dialog pre-ticks the effective rule (npc in, pc out)", box(tdlg, npc.id)?.checked === true && box(tdlg, pc.id)?.checked === false, `npc=${box(tdlg, npc.id)?.checked} pc=${box(tdlg, pc.id)?.checked}`);
+      push("the dialog names why each figure stands where it does, localized", !!tdlg?.element && !tdlg.element.textContent.includes("CYBERPUNK.") && tdlg.element.querySelectorAll(".cp-ip-tracked-note").length >= 2, tdlg?.element?.querySelector(".cp-ip-tracked-note")?.textContent);
+      box(tdlg, npc.id).checked = false; box(tdlg, pc.id).checked = true;
+      tdlg.element.querySelector('button[data-action="save"]')?.click(); await sleep(1000);
+      push("a save that matches ownership leaves no pin on either figure", IP.ipTrackedPin(npc) === null && IP.ipTrackedPin(pc) === null, `${IP.ipTrackedPin(npc)} ${IP.ipTrackedPin(pc)}`);
+      push("the set follows ownership again", !IP.isTrackedActor(npc) && IP.isTrackedActor(pc), `npc=${IP.isTrackedActor(npc)} pc=${IP.isTrackedActor(pc)}`);
+      // 6. ticking against ownership writes a pin
+      const tdlg2 = await app._trackedDialog(); await sleep(700);
+      box(tdlg2, npc.id).checked = true;
+      tdlg2.element.querySelector('button[data-action="save"]')?.click(); await sleep(1000);
+      push("ticking an unowned npc in the dialog pins it in", IP.ipTrackedPin(npc) === true && IP.isTrackedActor(npc), IP.ipTrackedPin(npc));
+      // 7. the window's new strings are localized
+      await app.render(false); await sleep(500);
+      const tb = app.element?.querySelector('[data-action="ipTracked"]');
+      push("the Tracked… control renders localized", !!tb && !tb.textContent.includes("CYBERPUNK.") && !(tb.getAttribute("title") ?? "").includes("CYBERPUNK."), tb?.textContent?.trim());
+    } catch (e) {
+      push("section 11 ran to completion", false, String(e?.stack ?? e).slice(0, 300));
+    } finally {
+      D2.confirm = confirmWas;
+      try { await app?.close(); } catch (e) {}
+      try { await npc?.delete(); } catch (e) {}
+      try { await pc?.delete(); } catch (e) {}
+      try { await user?.delete(); } catch (e) {}
+      for (const [k, v] of Object.entries(prev)) { try { await game.settings.set(SCOPE, k, v); } catch (e) {} }
+    }
+    return { checks };
+  });
+  failures += report("11 — The tracked set is the referee's: pins both ways, stranded IP stays visible, Clear IP", S11.checks);
+
   const clean = pageErrors.length === 0;
   console.log(`\n  [${clean ? "PASS" : "FAIL"}] ${"0 console errors".padEnd(62)} got=${pageErrors.length}`);
   if (!clean) { console.log("    " + pageErrors.slice(0, 8).join("\n    ")); failures++; }
