@@ -57,27 +57,27 @@ const GM_PW = process.env.FVTT_RIG_PASSWORD || "cp2020-v14-rig";
  * PACK-DATA-ROT-SWEEP.md's judged-legitimate exclusions. The §7a ALIAS tier is NOT here — it is
  * wired in module/lookups.js CALIBER_ALIASES and a leg below asserts all 61 spellings resolve. */
 const OPEN_AMMO = {
-  /* A bore the registry does not model — 50 strings / 134 items. CLOSES WHEN: the user rules on
-   * the proposal's §7b (18 entries land in an existing cost class; 10 need a price or a new one). */
+  /* A bore the registry does not model. PRUNED 2026-11-08: every PRINTED bore with a weapon on it is a registry
+   * entry now (user ruling 2026-11-05; lookups.js CALIBERS, the "printed bores" block) — what stays here is the
+   * scrape's real-world vocabulary no RTG text prints (.40 S&W, .50 AE, 4.7, 5.8, 8mm; the Type 41's ".41AE" until
+   * its 10mm correction lands), the micromissile (launched ordnance, not a cartridge row) and the Wrist Rocket's
+   * bare "30mm" (a rocket caliber, deliberately not the 30mm EHI cannon entry). CLOSES WHEN: he rules on each. */
   noRegistryEntry: [
-    ".40 S&W", ".454", "7 mm", "6.5 mm C", "5.45S", "7 mm C", "8 mm", "6.5 mm", ".50 AE", "14mm", "4.5 mm C",
-    "5.7 mm", "4.7 mm", "5.8 mm", "12.7mm", "3.5FF", ".300WM", ".477", "micromissile", "7mm caseless", "7mm",
-    "6.5 ET", "6.5mm Hybrid", "6.5mm", ".454 C", ".454 ET", "5.45SV", ".50S", "4.5 mm LP", ".41AE", ".41",
-    ".41 ET", ".300M", "15mm Kurz", "15mm BMG", "15mm", "30mm", "30mm EHI", ".666",
-    ".666 Magnum", "18mm G", "18mm HEAT", ".338", "5.2 mm", "7.5LP", "8.5mm Ramjet", "13mm", "14.5mm",
+    ".40 S&W", ".50 AE", "4.7 mm", "5.8 mm", "8 mm", "micromissile", ".41AE", "30mm",
   ],
   /* Calibers on the 44 book-mined weapons added 2026-08 (commit 7f7eed8), after this allowlist's
    * snapshot — 9 strings / 9 items, faithful book spellings with no registry entry yet. CLOSES
    * WHEN: the caliber-registry proposal ruling lands (same path as noRegistryEntry above); these
    * nine join that decision, they are not a new class. */
   bookMined2026_08: [
-    ".41 C", ".50 Short", ".357 ET", "5.2mm ET", "3.5mm FF", "5.45mm", "4.5mm", "5.5mm", "7.5mm",
+    /* 2026-11-08: all nine resolve through the printed-bores block and its aliases. */
   ],
   /* Undecodable after a 78-PDF book sweep — 12 strings / 17 items. CLOSES WHEN: the user's eyes
    * settle the suffix or the bore (proposal §7c). */
   undecoded: [
-    "7.62 TT", "12.5 mm", "5.5D", "Flec", "7.65M", ".460WM", ".30", "13mm mixed", "5.3mm", "4mm",
-    ".177 caseless explosive", "7.7mm",
+    "7.62 TT", "12.5 mm", "Flec", "7.65M", ".460WM", ".30", "13mm mixed",
+    /* 2026-11-08: "5.5D" (bore 5.5), "5.3mm", "4mm", ".177 caseless explosive" and "7.7mm" are printed bores
+     * with entries now; the five above are still undecoded or multi-load. */
   ],
   /* Not a cartridge at all — 22 strings / 61 items. Launched ordnance, missiles, melee/thrown, dart
    * and capsule projectors, prose written into a data field, and three misparsed Reference Book
@@ -85,7 +85,8 @@ const OPEN_AMMO = {
    * by aliasing — these are correct as descriptive text (proposal §7d). */
   notACartridge: [
     "NA", "Missile", "Squirt",
-    "Hard SP/2", "5.56 (also 10mm/12mm/.357mag)", "varies (.22LR to 12mm CL)", ".22/5mm",
+    "Hard SP/2", "5.56 (also 10mm/12mm/.357mag)", "varies (.22LR to 12mm CL)",
+    /* 2026-11-08: ".22/5mm" (the Mini-Gat's one round named two ways) is an alias onto .22 now. */
     "B6", "200m", "sleep darts", "4m3", "ATGM missile", "beanbag", "polymer capsule",
     "wire darts",
     /* 2026-10-12: "Grenade", "40mm grenade", "25mm grenade(s)", "25mm mini-grenade" and "rifle grenade" left this
@@ -99,12 +100,14 @@ const OPEN_AMMO = {
    * a bespoke cannon cartridge with no registry entry yet. No priced row is invented for it: the
    * book's ammo price is unverified. CLOSES WHEN: the caliber-registry proposal ruling lands (the
    * same decision as noRegistryEntry / bookMined2026_08; this string joins it). */
-  releaseGate2026_08_28: ["25mm Cockerill"],
+  releaseGate2026_08_28: [
+    /* 2026-11-08: "25mm Cockerill" is the 25mm entry now (unpriced; Blackhand's p.36 prints no round price). */
+  ],
   /* A shotgun gauge label outside the ratified alias set — 4 strings / 4 items. These four spellings
    * ("CAL12 E", "CAL12 MAG" = a load on the gauge, "CAL477", "23 mm") were not in the proposal's
    * §7a alias table, so they were deliberately not wired. CLOSES WHEN: the user extends the alias
    * tier to cover them (each is a 12ga/other gauge under a load or scrape spelling). */
-  gaugeOutsideAliasTier: ["CAL12 E", "CAL477", "23 mm", "CAL12 MAG"],
+  gaugeOutsideAliasTier: ["23 mm"],   // 2026-11-08: "CAL12 E" / "CAL12 MAG" alias onto 00, "CAL477" onto .477
 };
 
 /* ── Damage strings Roll.validate rejects ──────────────────────────────────────────────────────── */

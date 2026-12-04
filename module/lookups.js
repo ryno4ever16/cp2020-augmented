@@ -181,6 +181,11 @@ export const AMMO_COST_CLASSES = {
   // tank is 10 shots (its `shots`), so the box is one of its reloads; the 4-shot weapons (the cyberlimb flamer,
   // the Dragon) draw 4 of the 10 per reload. User ruling 2026-10-31.
   flamethrower:    { label: "Flamethrower Fuel",       core: { box: 10,  price: 50 }, blackhands: { box: 10,  price: 50 } },
+  // Two rounds the books price on their own line rather than by weapon class (ammo audit 2026-11, Table C):
+  // Blackhand's p.16 "5.2mm ammo costs 50eb per box of 50"; Blackhand's p.33, the 18mm gyrojet, "Ammunition costs
+  // 20 eb per round". Each is its own class so the printed figure is the figure the shop charges.
+  pistol52mm:      { label: "5.2mm ET Pistol",         core: { box: 50,  price: 50 }, blackhands: { box: 50,  price: 50 } },
+  gyrojet18mm:     { label: "18mm Gyrojet (per round)",core: { box: 1,   price: 20 }, blackhands: { box: 1,   price: 20 } },
   none:            { label: "—",                       core: { box: 1,   price: 0  }, blackhands: { box: 1,   price: 0  } }
 };
 
@@ -209,7 +214,58 @@ export const CALIBERS = {
   "Bolt":    { label: "Crossbow Bolt",  costClass: "crossbow" },
   "Airgun":  { label: "Airgun Pellet",  costClass: "airgun" },
   "Needle":  { label: "Needlegun Round",costClass: "needlegun" },
-  "Napalm":  { label: "Flamethrower Fuel", costClass: "flamethrower" }
+  "Napalm":  { label: "Flamethrower Fuel", costClass: "flamethrower" },
+
+  /* ── Printed bores the weapon data uses (ammo audit 2026-11, Table C; user ruling 2026-11-05: every printed bore
+   * with a weapon on it gets an entry). The cost class is the band the audit named from the weapon's own damage
+   * (CALIBER-REGISTRY-PROPOSAL.md §4); a bore whose damage sits in no band, and whose price no book prints, is
+   * `none` — a 0eb row the referee can see and rule on, never an invented figure. ─────────────────────────── */
+  // Rifle bores (assaultRifle band). 5.45: Corpbook 3 p.71 / Blackhand's p.27, p.29 — the Soviet 5.45 of the AK-74
+  // family, the module's NATO/Soviet split as for 7.62. 6.5mm: Blackhand's p.28, p.34 (6.5MM HYBRID), Firestorm
+  // Shockwave (6.5mm ETE). .300: Blackhand's p.31 (.300MAG), Chromebook 2 p.36. 4.5mm: Chromebook 1 p.45, Home of the
+  // Brave p.82, Blackhand's p.28. 5.5mm: Chromebook 1 p.50, Blackhand's p.27. 7mm: Chromebook 1 p.54 (rifle, 5D6),
+  // Blackhand's p.27 — the eleven "7 mm" PISTOL rows at 1D6+2 are priced in this band too (a pricing ruling owed:
+  // the proposal's SPLIT). 7.5mm: Blackhand's p.29, Rough Guide p.34 (liquid propellant). 8.5mm: Blackhand's p.32 (ramjet).
+  "5.45":    { label: "5.45 Soviet",    costClass: "assaultRifle" },
+  "6.5mm":   { label: "6.5mm",          costClass: "assaultRifle" },
+  ".300":    { label: ".300 Win. Mag.", costClass: "assaultRifle" },
+  "4.5mm":   { label: "4.5mm",          costClass: "assaultRifle" },
+  "5.5mm":   { label: "5.5mm",          costClass: "assaultRifle" },
+  "7mm":     { label: "7mm",            costClass: "assaultRifle" },
+  "7.5mm":   { label: "7.5mm",          costClass: "assaultRifle" },
+  "8.5mm":   { label: "8.5mm Ramjet",   costClass: "assaultRifle" },
+  // Pistol bores. .454: Chromebook 1 p.52 (.454 Casull), Blackhand's p.16, Interface 1.1 p.23. .477: Solo of Fortune
+  // p.50, Blackhand's p.17. 14mm: Solo of Fortune 2, Blackhand's p.38. .50 Short: Solo of Fortune p.47, Blackhand's
+  // p.14. .666: Solo of Fortune 2, Blackhand's p.38 (7D6+3 — above every band; the top pistol class is the nearest,
+  // a pricing ruling owed). .41: Blackhand's p.11, Solo of Fortune 2 (Bronson). .338: Chromebook 2 p.40, Blackhand's
+  // p.15. 5.7mm: Blackhand's p.32, p.34 (3D6).
+  ".454":    { label: ".454",           costClass: "veryHeavyPistol" },
+  ".477":    { label: ".477",           costClass: "veryHeavyPistol" },
+  "14mm":    { label: "14mm",           costClass: "veryHeavyPistol" },
+  ".50short":{ label: ".50 Short",      costClass: "veryHeavyPistol" },
+  ".666":    { label: ".666 Magnum",    costClass: "veryHeavyPistol" },
+  ".41":     { label: ".41",            costClass: "heavyPistol" },
+  ".338":    { label: ".338",           costClass: "heavyPistol" },
+  "5.7mm":   { label: "5.7mm",          costClass: "heavyPistol" },
+  // Rounds the books price on their own line (the two classes above the registry).
+  "5.2mm":   { label: "5.2mm ET",       costClass: "pistol52mm" },
+  "18mm":    { label: "18mm Gyrojet",   costClass: "gyrojet18mm" },
+  // The Tsunami "Airhammer" fires a 5.3x19mm projectile by compressed air (Blackhand's p.9) — the airgun class, a
+  // pricing ruling owed.
+  "5.3mm":   { label: "5.3mm Airhammer",costClass: "airgun" },
+  // Printed, in use, and priced by no book: 12.7mm/.50 BMG (Blackhand's p.30, p.38 — 6D10), 13mm (Blackhand's p.32),
+  // 14.5mm (Blackhand's p.38 — 7D10), 15mm Kurz/BMG (Blackhand's p.37, Neo Tribes), 25mm Cockerill (Blackhand's p.36),
+  // 30mm EHI (Chromebook 2 p.41), .177 explosive caseless (Blackhand's p.18), 4mm flechette (Blackhand's p.14), 7.7mm
+  // (Firestorm Stormfront — pistol-band damage on a rifle). Each resolves so its weapon can load; the price is his call.
+  "12.7mm":  { label: "12.7mm / .50 BMG", costClass: "none" },
+  "13mm":    { label: "13mm",           costClass: "none" },
+  "14.5mm":  { label: "14.5mm",         costClass: "none" },
+  "15mm":    { label: "15mm",           costClass: "none" },
+  "25mm":    { label: "25mm Cockerill", costClass: "none" },
+  "30mmEHI": { label: "30mm EHI",       costClass: "none" },
+  ".177":    { label: ".177 Explosive", costClass: "none" },
+  "4mm":     { label: "4mm Flechette",  costClass: "none" },
+  "7.7mm":   { label: "7.7mm",          costClass: "none" }
 };
 
 // Ammo modifiers (loads). costMult = ×basic ammo cost. mech values are applied as DEFAULTS
@@ -661,6 +717,38 @@ const CALIBER_ALIASES = {
   // Non-cartridge projectiles that already have a registry entry.
   "quarrels":       "Bolt",     // three crossbows — were being offered firearm loads
   "fuel (4 shots)": "Napalm",
+
+  // ── The printed bores added 2026-11 (ammo audit Table C) — the data's spellings onto their entries. The suffix
+  // vocabulary is the §7a one above (C/CL caseless, ET electrothermal, LP liquid propellant, G gyrojet, S/SV Soviet,
+  // M/WM magnum, HEAT a warhead, Kurz/BMG a case length); the audit's quotes attest each bore, not the suffix.
+  "5.45S":   "5.45",  "5.45SV": "5.45",  "5.45mm": "5.45",
+  "6.5 mm C": "6.5mm", "6.5 mm": "6.5mm", "6.5mm Hybrid": "6.5mm", "6.5 ET": "6.5mm",
+  // 3.5mm FF: Solo of Fortune 2 p.32 — a 3.5mm flechette "that actually rides a 6.5mm sabot"; the weapon chambers
+  // the sabot, so the bore is 6.5mm (the proposal's fold; a ruling owed if he wants it priced apart).
+  "3.5FF":   "6.5mm", "3.5mm FF": "6.5mm",
+  ".300M":   ".300",  ".300WM": ".300",
+  "4.5 mm C": "4.5mm", "4.5 mm LP": "4.5mm",
+  "5.5D":    "5.5mm",            // the "D" is undecoded; the bore is 5.5 (Chromebook 1 p.50)
+  "5.7 mm":  "5.7mm",
+  "7 mm":    "7mm",   "7 mm C": "7mm",   "7mm caseless": "7mm",
+  "7.5LP":   "7.5mm",
+  "8.5mm Ramjet": "8.5mm",
+  ".454 C":  ".454",  ".454 ET": ".454",
+  "CAL477":  ".477",
+  ".50 Short": ".50short", ".50S": ".50short",
+  ".666 Magnum": ".666",
+  ".41 C":   ".41",   ".41 ET": ".41",
+  "5.2 mm":  "5.2mm", "5.2mm ET": "5.2mm",
+  "18mm G":  "18mm",  "18mm HEAT": "18mm",
+  "15mm Kurz": "15mm", "15mm BMG": "15mm",
+  "25mm Cockerill": "25mm",
+  "30mm EHI": "30mmEHI",         // the bare "30mm" (a rocket caliber) is still left alone, see the grenade block below
+  ".177 caseless explosive": ".177",
+  // Spellings of bores the registry already had (audit Table B3): the plasmatic .357, two 12-gauge loads, and the
+  // Mini-Gat's one round named two ways (Chromebook 1 p.50: ".22 caseless (5mm)").
+  ".357 ET": ".357",
+  "CAL12 E": "00",    "CAL12 MAG": "00",
+  ".22/5mm": ".22",
 
   // Launched grenades — the spellings the launcher records print, folded onto the four round families
   // of GRENADE_CALIBERS below. "30mm" launchers take 40mm rounds: Solo of Fortune 2 p.68 has the
