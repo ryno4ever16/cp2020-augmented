@@ -88,6 +88,28 @@ const r = await p.evaluate(async () => {
   const initOffAgain = Number(actor.system?.initiativeImplantMod) || 0;
   out.f2 = { initOff, initOn, initOffAgain };
 
+  // ── F2b · INSTALLATION gates the module's consumers too (table report 2026-11-04: an active implant sitting
+  // UNINSTALLED in the inventory still armed the trail). The base already denies the payload; the trail's predicate
+  // must agree, and uninstalling through the ordinary item update must switch the implant off.
+  {
+    const AI = await import("/modules/cp2020-augmented/module/fx/afterimage.js");
+    await sandeItem.update({ "system.EffectActive": true });
+    actor.prepareData();
+    const armedInstalled = AI.armedImplantOf(actor)?.id === sandeItem.id;
+    // Uninstalled with the switch forced ON by hand: the consumers must still answer "nothing armed".
+    await sandeItem.update({ "system.equipped": false, "system.EffectActive": true });
+    actor.prepareData();
+    const armedUninstalled = AI.armedImplantOf(actor)?.id ?? null;
+    const initUninstalled = Number(actor.system?.initiativeImplantMod) || 0;
+    // Re-install switched on, then UNINSTALL through the ordinary update: the switch goes off with it.
+    await sandeItem.update({ "system.equipped": true, "system.EffectActive": true });
+    await sandeItem.update({ "system.equipped": false });
+    const activeAfterUninstall = sandeItem.system?.EffectActive === true;
+    await sandeItem.update({ "system.equipped": true, "system.EffectActive": false });
+    actor.prepareData();
+    out.f2b = { armedInstalled, armedUninstalled, initUninstalled, activeAfterUninstall };
+  }
+
   // ── F3 · the clock is READ on, never WRITTEN ─────────────────────────────────────────────────
   // `system` is the PREPARED view; `_source` is what is actually stored. The pair is the whole
   // no-writes claim: prepared says 5 turns and un-rationed, stored says the schema default.
@@ -320,6 +342,10 @@ console.log("── F2 · the contribution gate (negative beside positive) ─�
 eq("switched off contributes nothing", r.f2.initOff, 0);
 eq("switched on contributes its payload", r.f2.initOn, 3);
 eq("switching back off drops it again", r.f2.initOffAgain, 0);
+eq("F2b installed and switched on: the trail's predicate names the implant", r.f2b?.armedInstalled, true);
+eq("F2b UNINSTALLED with the switch left on: the trail's predicate arms nothing (installation gate)", r.f2b?.armedUninstalled, null);
+eq("F2b premise: the base denies the payload to an uninstalled implant", r.f2b?.initUninstalled, 0);
+eq("F2b uninstalling through the item update switches an active implant off", r.f2b?.activeAfterUninstall, false);
 
 console.log("── F3 · the clock is read on, never written ──");
 eq("prepared block is enabled", r.f3.preparedEnabled, true);

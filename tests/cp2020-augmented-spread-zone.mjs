@@ -356,6 +356,46 @@ const res = await page.evaluate(async () => {
   ok("§5 the AIMED-AT token is the one resolved against", /__PWK__SPREAD Target/.test(resultText), resultText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 220));
   ok("§5 exactly one token was in the lane (no bystander caught)", (resultText.match(/rolled /g) ?? []).length === 1, String((resultText.match(/rolled /g) ?? []).length));
 
+  /* ── §5b  footprint membership (table ruling 2026-11-05): a figure is in the pattern when ANY part of its square
+         is — the centre-point test left a figure beside the aimed one out of a 1–3 m strip. Two figures beside the
+         strip: one whose square the strip's lower edge crosses (its centre well outside), one a clear gap below it. ── */
+  {
+    await wipeCards();
+    await hooks._placeSpreadZone(basePayload({ shotsFired: 1, spreadDamageShort: "5", spreadDamageMedium: "5", spreadDamageLong: "5" }));
+    await sleep(500);
+    const zone = myZones()[0];
+    const pts = zone?.shapes?.[0]?.points ?? zone?.object?.shape?.points ?? null;
+    ok("§5b fixture: the planted strip is a polygon whose corners the leg can read", Array.isArray(pts) && pts.length === 8, JSON.stringify(pts));
+    const gsz = scene.grid.size;
+    // Corners [nl, fl, fr, nr]: the strip runs east, so its lower edge is the larger y of the near corners.
+    const lowerEdgeY = Math.max(pts?.[1] ?? 0, pts?.[7] ?? 0);
+    const edgeActor = await Actor.create({ name: "__PWK__SPREAD Edge Fig", type: "npc" });
+    const clearActor = await Actor.create({ name: "__PWK__SPREAD Clear Fig", type: "npc" });
+    const [edgeTok, clearTok] = await scene.createEmbeddedDocuments("Token", [
+      // top edge 10 px INSIDE the strip's lower edge → the square overlaps, the centre (gsz/2 lower) does not
+      { name: edgeActor.name, actorId: edgeActor.id, actorLink: true, x: 500, y: Math.round(lowerEdgeY - 10), width: 1, height: 1 },
+      // top edge 30 px BELOW the strip's lower edge → no overlap at all
+      { name: clearActor.name, actorId: clearActor.id, actorLink: true, x: 500, y: Math.round(lowerEdgeY + 30), width: 1, height: 1 },
+    ]);
+    await sleep(400);
+    const edgeCentreY = edgeTok.y + gsz / 2;
+    ok("§5b fixture: the edge figure's CENTRE lies outside the strip while its square crosses it", edgeCentreY > lowerEdgeY && edgeTok.y < lowerEdgeY, `centreY=${edgeCentreY} lowerEdge=${lowerEdgeY} top=${edgeTok.y}`);
+    const card5b = [...game.messages].filter(m => (m.content ?? "").includes("cp-confirm-spread-zone")).at(-1);
+    const btn5b = document.querySelector(`[data-message-id="${card5b?.id}"] .cp-confirm-spread-zone`);
+    ok("§5b the confirm button is on the rendered card", !!btn5b);
+    btn5b?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await sleep(2500);
+    const result5b = [...game.messages].filter(m => (m.content ?? "").includes("cp-spread-result-list")).at(-1);
+    const text5b = (result5b?.content ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    ok("§5b the aimed-at figure is resolved against", /__PWK__SPREAD Target/.test(text5b), text5b.slice(0, 200));
+    ok("§5b footprint membership: the figure whose square the strip crosses is IN the pattern though its centre is outside", /__PWK__SPREAD Edge Fig/.test(text5b), text5b.slice(0, 260));
+    ok("§5b a figure a clear gap below the strip is NOT in it (negative)", !/__PWK__SPREAD Clear Fig/.test(text5b), text5b.slice(0, 260));
+    ok("§5b exactly two figures were resolved", (text5b.match(/rolled /g) ?? []).length === 2, String((text5b.match(/rolled /g) ?? []).length));
+    await scene.deleteEmbeddedDocuments("Token", [edgeTok.id, clearTok.id]).catch(() => {});
+    await edgeActor.delete().catch(() => {}); await clearActor.delete().catch(() => {});
+    await wipeZones();
+  }
+
   /* ── §6  lifecycle ──────────────────────────────────────────────────────────────────────── */
   ok("§6 confirm DELETES the pattern (count back to baseline)", myZones().length === 0, String(myZones().length));
 

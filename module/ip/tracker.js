@@ -403,12 +403,15 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
             const actor = game.actors.get(r.querySelector('[name="actor"]')?.value);
             const amount = Math.max(1, parseInt(r.querySelector('[name="amount"]')?.value, 10) || 1);
             if (!actor) return;
-            if (simple) { await addToPool(actor, amount); }
+            // The destination select offers the general pool AND every skill in both modes (table request
+            // 2026-11-05); the pool is the simple mode's default, the first skill the RAW mode's.
+            const dest = r.querySelector('[name="skill"]')?.value ?? "__pool__";
+            const skill = dest === "__pool__" ? null : actor.items.get(dest);
+            if (!skill) { await addToPool(actor, amount); }
             else {
-              const skill = actor.items.get(r.querySelector('[name="skill"]')?.value);
               // Explicit GM manual add BYPASSES the anti-grind throttle (R6) — but still records the
               // award in the cycle bookkeeping. Warn if it fails for any other reason (invalid input).
-              if (skill && !(await awardPending(actor, skill, amount, { bypassThrottle: true }))) {
+              if (!(await awardPending(actor, skill, amount, { bypassThrottle: true }))) {
                 ui.notifications?.warn(localize("IpAwardFailed"));
               }
             }
@@ -423,7 +426,7 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
     // Populate the skill <select> AFTER render and keep it in sync with the chosen actor. DialogV2 has
     // no render-callback option, so the old inline `render:` config was silently ignored and the
     // dropdown never filled; wiring it on the live DOM here is the fix.
-    if (!simple) {
+    {
       const r = _manualDlg.element;
       const actorSel = r?.querySelector('[name="actor"]');
       const skillSel = r?.querySelector('[name="skill"]');
@@ -431,12 +434,17 @@ export class IpTracker extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!skillSel) return;
         const a = game.actors.get(actorSel?.value);
         const skills = (a?.items.filter(i => i.type === "skill") ?? []).sort((x, y) => x.name.localeCompare(y.name));
-        skillSel.replaceChildren(...skills.map(s => {
+        const pool = document.createElement("option");
+        pool.value = "__pool__";
+        pool.textContent = localize("IpManualPool");
+        skillSel.replaceChildren(pool, ...skills.map(s => {
           const opt = document.createElement("option");
           opt.value = s.id;
           opt.textContent = s.name;
           return opt;
         }));
+        // Simple mode keeps the pool as its default; RAW mode defaults to the first skill, the old behaviour.
+        skillSel.value = simple || !skills.length ? "__pool__" : skills[0].id;
       };
       actorSel?.addEventListener("change", fillSkills);
       fillSkills();

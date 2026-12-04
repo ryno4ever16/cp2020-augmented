@@ -170,6 +170,22 @@ const r = await p.evaluate(async () => {
       hover.removed = !document.querySelector(".cp-attack-tip");
     }
     out.e.e6 = hover;
+
+    // E7: the INITIATIVE card (table request 2026-11-04) — core's own roll, wrapped in the formula anchor at render:
+    // die + the four formula terms (REF, Combat Sense, sheet modifier, implant initiative), reconciled to the total.
+    {
+      const cbt = combat.combatants.find(c => c.actorId === actor.id);
+      const before = new Set(game.messages.contents.map(m => m.id));
+      await combat.rollInitiative([cbt.id]);
+      let imsg = null;
+      for (let i = 0; i < 40 && !imsg; i++) { await sleep(150); imsg = game.messages.contents.find(m => !before.has(m.id) && m.getFlag("core", "initiativeRoll") === true) ?? null; }
+      await sleep(900);
+      const iel = imsg ? document.querySelector(`.message[data-message-id="${imsg.id}"]`) : null;
+      const ianchor = iel?.querySelector(".dice-total a.cp-formula-total[data-cp-breakdown]") ?? null;
+      let idata = null; try { idata = ianchor ? JSON.parse(ianchor.getAttribute("data-cp-breakdown")) : null; } catch { idata = null; }
+      out.e.e7 = { posted: !!imsg, total: imsg?.rolls?.[0]?.total ?? null, anchor: !!ianchor, printed: ianchor?.textContent?.trim() ?? null,
+        rows: idata?.rows?.map(r => [r.key, r.value]) ?? null, rowSum: idata ? idata.rows.reduce((a, r) => a + r.value, 0) : null, dataTotal: idata?.total ?? null };
+    }
     await sheet.close().catch(() => {});
   } catch (e) { out.e.error = String(e?.stack ?? e); }
   finally {
@@ -219,6 +235,11 @@ const fa = (e5.card?.data?.rows ?? []).find(x => x.key === "fullAuto");
 ok("E5 full auto: the rounds-modifier row names the rounds fired and the rows reconcile", e5.card?.anchor && fa && Number(fa.rounds ?? 0) >= 1 && e5.card?.data?.total === e5.card?.printedTotal, J({ rows: e5.card?.data?.rows, printed: e5.card?.printedTotal }));
 const e6 = E.e6 ?? {};
 ok("E6 hover: the tooltip draws every row plus the total (and To Hit), then leaves on mouseleave", e6.anchor && e6.shown && e6.rowsExpected !== null && e6.rows >= e6.rowsExpected + 1 && String(e6.total) === String(e6.printed) && e6.removed === true, J(e6));
+const e7 = r.e.e7 ?? {};
+ok("E7 the initiative card's total is wrapped in the formula anchor: die + REF + Combat Sense + modifier + implant, summing to the total",
+  e7.posted === true && e7.anchor === true && Array.isArray(e7.rows) && e7.rows.length === 5
+  && J(e7.rows.map(x => x[0])) === '["die","InitiativeBreakdownRef","InitiativeBreakdownCombatSense","InitiativeBreakdownMod","InitiativeBreakdownImplant"]'
+  && e7.rowSum === e7.total && e7.dataTotal === e7.total && String(e7.printed) === String(e7.total), J(e7));
 ok("0 console errors", errors.length === 0, J(errors.slice(0, 3)));
 
 let fail = 0;

@@ -1,4 +1,4 @@
-import { martialOptions, martialActionGroups, martialActions, MARTIAL_ACTION_CATALOG_UUID, unarmedStandInDamage, JUMP_KICK_TO_HIT, meleeAttackTypes, meleeBonkOptions, rangedModifiers, weaponTypes, isFnff2Enabled, isMartialArtSkillItem, ANATOMY_IMAGES, DEFAULT_ANATOMY_KEY, weaponSpreadFlowMode, SPREAD_MODE_SINGLE } from "../lookups.js"
+import { martialOptions, martialActionGroups, martialActions, MARTIAL_ACTION_CATALOG_UUID, unarmedStandInDamage, unarmedManeuverFormula, JUMP_KICK_TO_HIT, meleeAttackTypes, meleeBonkOptions, rangedModifiers, weaponTypes, FNFF2_ONLY_MARTIAL_ART_KEYS, isFnff2Enabled, isMartialArtSkillItem, ANATOMY_IMAGES, DEFAULT_ANATOMY_KEY, weaponSpreadFlowMode, SPREAD_MODE_SINGLE } from "../lookups.js"
 import { fnff2OnlyStyleKeyOf } from "../martial/martial.js";
 import { armSpreadPreview, armFlameSweep } from "../combat/spread-placement.js";
 import { armAimPointPlacement, aimPreviewRadiusM, aimPointRangeBand } from "../combat/aim-placement.js";
@@ -2227,8 +2227,15 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
    *      so a renamed or re-statted copy of the catalog Strike still answers the Strike row.
    *   2. EXACT NAME — trimmed, case-insensitive EQUALITY against the action key. Equality, never a
    *      substring: "Nova Strike" is not Strike.
-   *   3. Whatever the row stamped (the panel's first-martial-weapon id). The caller falls back to a
-   *      stand-in item when that resolves nothing.
+   *   3. Whatever the row stamped (the panel's first-martial-weapon id) — for an action the tables do
+   *      NOT price only (the declarations, grips and holds). A maneuver with a printed formula of its
+   *      own (`unarmedManeuverFormula`: the core four, and FNFF2's three plus Ram behind that toggle)
+   *      skips this rung and answers nothing, so the caller's stand-in rolls the printed formula. On a
+   *      character as the base creates it the stamped item is the Kick, and a Punch, Throw or Ram fired
+   *      through it rolled the Kick's 1D6 where the book prints its own line (ruling A, 2026-11-16).
+   *      Upstream v1.2.0-dev resolves the same way (D90: the unarmed stand-in takes the maneuver's
+   *      formula; a real item for the action rolls its own). A martial weapon the actor owns under
+   *      another name — claws, a hand-made "Nova Strike" — fires from its own weapon row.
    *
    * Several copies match a rung: an EQUIPPED one wins, else the first found — so the answer never
    * depends on creation order. Rungs 1 and 2 can both match, and match DIFFERENT items; rung 1 wins,
@@ -2251,6 +2258,9 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
       if (named) return named;
     }
 
+    // Rung 3 only for an action the tables do not price (see above): a priced maneuver with nothing
+    // of its own is the stand-in's to roll.
+    if (unarmedManeuverFormula(action, Number(this.actor.system?.stats?.bt?.total) || 0)) return null;
     return (fallbackId ? this.actor.items.get(fallbackId) : null) ?? null;
   }
 
@@ -2698,7 +2708,13 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
     // vertical rows in the combat tab; clicking one supplies the action to the attack dialog (the
     // style is chosen there). Backed by the actor's first martial-arts weapon — they are
     // interchangeable entry points (the action + style are chosen at click time, not the weapon).
-    sheetData.martialActionGroups = martialActionGroups();
+    // Each row prints the panel's OWN name for the action where one exists (the defensive rows DECLARE a
+    // stance — "Declare Dodge" — a table mis-click read the plain "Dodge" row as a skill roll, 2026-11-04),
+    // else the action's shared name; the action KEY the handler reads is untouched.
+    sheetData.martialActionGroups = martialActionGroups().map(grp => ({
+      ...grp,
+      choices: grp.choices.map(key => ({ key, label: tryLocalize("MartialPanel" + key, localize(key)) })),
+    }));
     sheetData.MARTIAL_ATTACK_TYPE = meleeAttackTypes.martial;
     const _martialWeapon =
       sortedItems.weapon.find(w => w.system?.attackType === meleeAttackTypes.martial)

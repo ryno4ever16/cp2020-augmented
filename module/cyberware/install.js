@@ -705,6 +705,12 @@ export function registerCyberwareInstallHooks() {
   Hooks.on("preUpdateItem", (item, changes) => {
     if (item?.type !== "cyberware" || item.parent?.documentName !== "Actor") return;
     if (item.system?.equipped !== true || foundry.utils.getProperty(changes, "system.equipped") !== false) return;
+    // Uninstalling switches an ACTIVE implant off in the same update: a boost left "on" in the inventory kept its
+    // timer, its token icon and its trail (table report 2026-11-04). The consumable engine's switch-off branch then
+    // clears the timer and the icon as for a manual switch-off.
+    if (item.system?.EffectActive === true && foundry.utils.getProperty(changes, "system.EffectActive") === undefined) {
+      foundry.utils.setProperty(changes, "system.EffectActive", false);
+    }
     if (item.flags?.[SCOPE]?.[STAMP_FLAG] === item.parent.uuid) return;
     foundry.utils.setProperty(changes, `flags.${SCOPE}.${STAMP_FLAG}`, item.parent.uuid);
   });

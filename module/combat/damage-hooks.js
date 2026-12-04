@@ -64,7 +64,7 @@ import { dispatchAttack }                                     from "../vehicle/v
 // window; the verdict comes back through applyResolvedMeleeHit below. (A module cycle: both sides use the
 // other only inside functions, never at load.)
 import { contestApplies, postMeleeDefenseCard, MELEE_FIRE_METHODS } from "../martial/melee-contest.js";
-import { createArea, tokensInArea, areasByFlag, deleteArea, areaById, areaDeleteHook, usesRegions, moveArea } from "./area-shapes.js";
+import { createArea, tokensInArea, tokensOverlappingArea, areasByFlag, deleteArea, areaById, areaDeleteHook, usesRegions, moveArea } from "./area-shapes.js";
 // The area↔cover split and the chew it books (user ruling 2026-08-25). `areaCoverVerdict` is the ONE
 // predicate that tells a valued barrier (soaks + chews) from a naked wall (exempt, unchanged); the
 // three helpers beside it run one structure ledger per crossed object per application.
@@ -365,6 +365,17 @@ function _incrementActionCount(actor) {
     });
   });
 }
+/** One write empties a figure's count for the round — the count, its round stamp and the attack-action record
+ *  together (three sequential unsets left a reader a window with one key gone and another standing). The tracker's
+ *  clear control uses it for one figure; the round rollover makes the same write for everyone (`_clearActionCounts`). */
+function _clearActorActionCount(actor) {
+  if (!actor?.update) return Promise.resolve();
+  return _chainActionWrite(actor, () => actor.update({
+    "flags.cp2020-augmented.-=actionCount":      null,
+    "flags.cp2020-augmented.-=actionCountRound": null,
+    [`flags.cp2020-augmented.-=${ATTACK_FLAG}`]: null,
+  }).catch(() => {}));
+}
 /** Is this weapon automatic by its tag - the registry's corrected tag first (Tilt's CAWS is stored as a plain
  *  shotgun), then the stored one? The same question the module's fire-mode list asks (lookups.js). */
 function _isAutoClassWeapon(item, sys) {
@@ -593,13 +604,26 @@ export async function toggleDeclaredStance(actor, kind, { combat = game?.combat 
 
 /** Is this weapon a blade — the kind p.112 lets parry without taking damage (break save 9− instead)? */
 function _isBladeWeapon(w) {
-  return /blade|sword|knife|katana|axe|machete|sabre|saber|rapier|dagger/i.test(String(w?.name ?? "") + " " + String(w?.system?.weaponType ?? ""));
+  // A cyberweapon's stats live under `CyberWorkType.Weapon` — the base's one accessor serves both shapes; an `edged`
+  // flag on the record is a blade whatever its name says (table report 2026-11-04: a carboglas blade never parried).
+  const ws = (typeof w?._getWeaponSystem === "function" ? w._getWeaponSystem() : null) ?? w?.system ?? {};
+  if (ws?.edged === true || ws?.mono === true) return true;
+  return /blade|sword|knife|katana|axe|machete|sabre|saber|rapier|dagger|ripp/i.test(String(w?.name ?? "") + " " + String(ws?.weaponType ?? ""));
 }
 
-/** The equipped melee weapons a parry could name (a martial-arts "weapon" is the body — not listed). */
+/** An installed cyberweapon fought in melee (Wolvers, a BigRipp…): a Weapon work-type whose attack is not ranged. */
+function _isMeleeCyberweapon(i) {
+  if (i?.type !== "cyberware" || i.system?.equipped !== true) return false;
+  const types = i.system?.CyberWorkType?.Types;
+  if (!Array.isArray(types) || !types.includes("Weapon")) return false;
+  return i.isRanged?.() === false;
+}
+
+/** The equipped melee weapons a parry could name (a martial-arts "weapon" is the body — not listed). An installed
+ *  melee cyberweapon counts: it parries like the blade it is. */
 function _parryWeaponsOf(actor) {
-  return (actor?.items ?? []).filter(i => i.type === "weapon" && i.system?.equipped !== false
-    && i.isRanged?.() === false && i.system?.attackType !== "Martial");
+  return (actor?.items ?? []).filter(i => (i.type === "weapon" && i.system?.equipped !== false
+    && i.isRanged?.() === false && i.system?.attackType !== "Martial") || _isMeleeCyberweapon(i));
 }
 
 /** What a parry defaults to: an equipped bladed weapon when there is one (it saves instead of taking the
@@ -710,6 +734,7 @@ export function registerDamageHooks() {
     const dodgeBtn      = ev.target.closest(".cp-dodge-btn");
     const parryBtn      = ev.target.closest(".cp-parry-btn");
     const addActionBtn  = ev.target.closest(".cp-add-action-btn");
+    const clearActionBtn = ev.target.closest(".cp-clear-action-btn");
     const manualTickBtn = ev.target.closest(".cp-manual-tick-btn");
 
     // ⏪ THE SCATTER BUTTON'S HANDLER STOOD HERE — retired 2026-08-28 with the button. A missed throw
@@ -866,6 +891,15 @@ export function registerDamageHooks() {
       let msg = localizeParam("ActionRecorded", { name: actor.name, count }) + (penalty < 0 ? localizeParam("ActionPenaltyClause", { penalty }) : "");
       if (_isAcpa(actor) && count > _acpaMaxActions(actor)) msg += localizeParam("ActionAcpaOverCapClause", { max: _acpaMaxActions(actor) });
       ui.notifications.info(msg);
+      ui.combat?.render();
+    }
+
+    if (clearActionBtn) {
+      ev.preventDefault();
+      const actor = _combatantControlActor(clearActionBtn);
+      if (!actor || !(game.user.isGM || actor.isOwner)) return;
+      await _clearActorActionCount(actor);
+      ui.notifications.info(localizeParam("ActionsCleared", { name: actor.name }));
       ui.combat?.render();
     }
 
@@ -4551,7 +4585,9 @@ function _spreadPatternOccupants(handle) {
   const candidates = (scene?.tokens?.contents ?? canvas?.tokens?.placeables?.map(t => t.document ?? t) ?? [])
     .filter(td => (td.actor ?? td.document?.actor) && (td.actor?.id ?? td.document?.actor?.id) !== f.attackerId);
   const hit = [], covered = [];
-  for (const td of tokensInArea(handle, candidates)) {
+  // A figure is in the pattern when any part of its square is (table ruling 2026-11-05) — the centre-point test
+  // left a figure beside the aimed one out of a 1–3 m strip whatever the drawn strip crossed.
+  for (const td of tokensOverlappingArea(handle, candidates)) {
     const tok = canvas?.tokens?.placeables?.find(t => (t.document?.id ?? t.id) === (td.id ?? td.document?.id)) ?? td;
     const verdict = areaCoverVerdict(originX, originY, tok, scene);
     if (verdict.state === AREA_COVER_EXEMPT) { covered.push(tok); continue; }
@@ -5114,16 +5150,19 @@ function _hookMultiActionPenalty() {
     if (!root) return;
 
     for (const combatant of combat.combatants) {
-      const canControl = game.user.isGM || combatant.actor?.isOwner;
-      if (!canControl || !combatant.actor) continue;
+      const actor = combatant.actor;
+      if (!actor) continue;
+      // The CONTROLS are the GM's and the owner's; the COUNT is everyone's. The badge used to sit behind this gate,
+      // which was written for the buttons, so a player saw only their own figures' actions spent (table report
+      // 2026-11-04). The count is a plain actor flag every client already holds.
+      const canControl = game.user.isGM || actor.isOwner;
 
       const li = root.querySelector?.(`[data-combatant-id="${combatant.id}"]`);
       if (!li) continue;
 
       // Idempotent: clear any badge/button left from a prior render so repeated renders don't stack duplicates.
-      li.querySelectorAll(".cp-action-count-badge, .cp-add-action-btn").forEach(e => e.remove());
+      li.querySelectorAll(".cp-action-count-badge, .cp-add-action-btn, .cp-clear-action-btn").forEach(e => e.remove());
 
-      const actor   = combatant.actor;
       const count   = _getActionCount(actor);
       const penalty = _multiActionPenaltyFor(actor, count);
       // ACPA ½-REF action cap (MM p.54) — advisory: flag when a pilot declares more actions than allowed.
@@ -5141,9 +5180,20 @@ function _hookMultiActionPenalty() {
         if (overCap) badge.classList.add("cp-over-cap");
         badge.textContent = penalty < 0 ? `×${count} (${penalty})` : `×${count}`;
         controls.prepend(badge);
+        // The clear control (table request 2026-11-04: "needs a way to clear multi action penalties"): one write
+        // empties the figure's count for the round, the same write the round rollover makes for everyone.
+        if (canControl) {
+          const clearBtn = document.createElement("a");
+          clearBtn.classList.add("cp-clear-action-btn", "combatant-control");
+          clearBtn.dataset.combatantId = combatant.id;
+          clearBtn.dataset.actorId = actor.id;
+          clearBtn.title = localize("ClearActionTitle");
+          clearBtn.innerHTML = "⟲";
+          controls.prepend(clearBtn);
+        }
       }
 
-      if (combatant.id === combat.current?.combatantId) {
+      if (canControl && combatant.id === combat.current?.combatantId) {
         const addBtn = document.createElement("a");
         addBtn.classList.add("cp-add-action-btn", "combatant-control");
         addBtn.dataset.combatantId = combatant.id;

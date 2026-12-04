@@ -8364,8 +8364,21 @@ try {
         name: `__PW__PAT ${label}`, actorId: a.id, actorLink: true, x: cx - gpx / 2, y: cy - gpx / 2 }]);
       return { actor: a, doc: t };
     };
+    // ⛔ A CLEAR LANE (footprint membership, table ruling 2026-11-05). A figure is in a pattern when any part of its
+    // SQUARE overlaps the strip, so a figure standing beside this corridor — out under the old centre test — is swept
+    // now: on the bench scene the 4×4 "Review · Target (Vehicle)" at (1400,1100) stood 1.5 squares off the old row's
+    // axis with two squares of hull inside the strip, and the victim counts below described it instead of the rail.
+    // The section therefore fires from the first row whose lane (the corridor, its scatter drift and a margin) holds
+    // no figure it did not place; the bench's own fixtures are never moved.
+    const laneClear = (fy) => {
+      const rect = { x0: 1000 - gpx, x1: 1000 + 8.5 * gpx, y0: fy - 2.5 * gpx, y1: fy + 5.5 * gpx };
+      return ![...scene.tokens].some(t => !t.name?.startsWith("__PW__PAT")
+        && t.x < rect.x1 && t.x + (Number(t.width) || 1) * gpx > rect.x0 && t.y < rect.y1 && t.y + (Number(t.height) || 1) * gpx > rect.y0);
+    };
+    const shooterY = [1400, 1800, 1750, 1850, 1700, 500, 400].find(laneClear) ?? 1400;
+    out.measured.shooterRow = { y: shooterY, clear: laneClear(shooterY) };
     const [shooterTok] = await scene.createEmbeddedDocuments("Token", [{
-      name: "__PW__PAT Shooter", actorId: actor.id, actorLink: true, x: 1000, y: 1400 }]);
+      name: "__PW__PAT Shooter", actorId: actor.id, actorLink: true, x: 1000, y: shooterY }]);
     await sleep(300);
     const shooterPl = canvas.tokens.get(shooterTok.id);
     const from = { x: shooterPl.center.x, y: shooterPl.center.y };
@@ -8494,6 +8507,9 @@ try {
       await sleep(400);
       const twoPlan = fx.patternAudioPlanFor(payload(), shooterPl);
       out.measured.twoPlan = twoPlan?.victims.map(v => Number(v.frac.toFixed(4)));
+      // Who the sweep found, by name and square (diagnostic: a third figure appeared here once footprint membership
+      // landed — 2026-11-05; this names it instead of leaving three fractions to be guessed at).
+      out.measured.twoPlanWho = twoPlan?.victims.map(v => { const d = canvas.tokens.get(v.tokenId)?.document; return d ? { name: d.name, w: d.width, h: d.height, along: Number(((d.x + d.width * gpx / 2 - from.x) / gpx).toFixed(2)), off: Number(((d.y + d.height * gpx / 2 - from.y) / gpx).toFixed(2)) } : { tokenId: v.tokenId }; });
       ok("corridor audio: with the wall gone the corridor holds two victims at two fractions",
         !!twoPlan && twoPlan.victims.length === 2
         && new Set(twoPlan.victims.map(v => v.tokenId)).size === 2

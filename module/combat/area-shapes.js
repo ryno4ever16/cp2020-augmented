@@ -14,7 +14,7 @@
  */
 
 import { metersToUnits, metersToPixels } from "../vehicle/vehicle-grid.js";
-import { circleEllipseShape, conePolygonShape, rayPolygonShape } from "./area-geometry.js";
+import { circleEllipseShape, conePolygonShape, rayPolygonShape, rectPolygonPoints, polygonsIntersect } from "./area-geometry.js";
 
 const SCOPE = "cp2020-augmented";
 
@@ -139,6 +139,48 @@ export async function createArea(scene, descriptor) {
     console.warn(`Cyberpunk2020 | createArea (${type}) failed`, err);
     return null;
   }
+}
+
+/** The area's polygon(s) in scene pixels: a Region's polygon shapes as stored; a v13 template's drawn shape offset to
+ *  its origin. Empty when the area has no polygon (a circle), so callers fall back to the centre test. */
+function areaPolygons(handle) {
+  const polys = [];
+  if (handle.isRegion) {
+    for (const s of handle.doc.shapes ?? []) {
+      const pts = s?.points ?? s?._source?.points;
+      if ((s?.type === "polygon") && Array.isArray(pts) && pts.length >= 6) polys.push([...pts]);
+    }
+  } else {
+    const obj = handle.doc.object ?? handle.doc._object;
+    const pts = obj?.shape?.points;
+    if (Array.isArray(pts) && pts.length >= 6) {
+      const ox = handle.doc.x, oy = handle.doc.y, p = [];
+      for (let i = 0; i < pts.length; i += 2) p.push(pts[i] + ox, pts[i + 1] + oy);
+      polys.push(p);
+    }
+  }
+  return polys;
+}
+
+/**
+ * Tokens whose FOOTPRINT overlaps the area — any part of the figure's square, not only its centre point. The
+ * generous reading of "in the pattern" (table ruling 2026-11-05: a centre-point test on a 1–3 m strip never caught
+ * a figure beside the aimed one). Polygon areas only; a circle falls back to `tokensInArea`. Same return shape.
+ */
+export function tokensOverlappingArea(handle, candidates) {
+  if (!handle?.doc) return [];
+  const polys = areaPolygons(handle);
+  if (!polys.length) return tokensInArea(handle, candidates);
+  const scene = handle.doc.parent ?? canvas?.scene;
+  const toks = candidates ?? (scene?.tokens?.contents ?? scene?.tokens ?? []);
+  const gs = gridSize(scene);
+  const out = [];
+  for (const t of toks) {
+    const d = t.document ?? t;
+    const foot = rectPolygonPoints(Number(d.x) || 0, Number(d.y) || 0, (Number(d.width) || 1) * gs, (Number(d.height) || 1) * gs);
+    if (polys.some(poly => polygonsIntersect(foot, poly))) out.push(t);
+  }
+  return out;
 }
 
 /**

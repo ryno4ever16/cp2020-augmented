@@ -718,7 +718,9 @@ export function registerAugmentedSettings() {
     scope: "world",
     config: true,
     type: String,
-    default: ""
+    default: "",
+    // Core's own folder picker beside the field (table request 2026-11-05: "an empty box" invited typos).
+    filePicker: "folder"
   });
 
   // Ammunition purchasing access (used by the catalog's generated ammo rows).

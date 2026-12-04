@@ -192,6 +192,8 @@ const AUGMENTED_TEMPLATES = [
   "modules/cp2020-augmented/templates/dialog/preset-confirm.hbs",
   // Martial-arts chat fragments (the on-declare effect card).
   "modules/cp2020-augmented/templates/chat/martial-effect.hbs",
+  // The damage line's formula terms beside a hand-to-hand damage figure (combat/melee-damage-line.js).
+  "modules/cp2020-augmented/templates/chat/damage-terms.hbs",
   // Drug dose card (carries the conditional full-conversion advisory clause).
   "modules/cp2020-augmented/templates/chat/drug-took.hbs",
   // Radiation dose subsystem cards (Deep Space): dose summary + interactive chance-of-death + result.

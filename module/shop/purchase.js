@@ -275,6 +275,9 @@ export async function buyItem(actor, source, { qty = 1, unitPrice, priceLabel = 
     // the standing rule defends against the base system's `equipped` default, not against a pack typo.
     // ⛔ An APPROVED REQUEST always takes the left-hand branch: `setup` is already false for it above.
     if (setup) equipArmorOnAcquire(data); else clearEquippedOnAcquire(data);
+    // A bought firearm comes with an EMPTY magazine (table ruling 2026-11-05: the pack records ship loaded); the
+    // buyer loads it from ammo they carry. A GM furnishing run still delivers it loaded, like the armour it delivers worn.
+    if (!setup && data.type === "weapon" && Number(data.system?.shots) > 0) data.system.shotsLeft = 0;
     // Feature metadata lives in module flags (survives a vanilla item schema, unlike a system field).
     if (flagPatch && typeof flagPatch === "object") {
       data.flags = data.flags ?? {};

@@ -37,6 +37,7 @@
 import { localize, localizeParam, firingActorOf, resolveActorRef, rerollGoneLimbAreaDamages } from "../utils.js";
 import { renderChatCard, postSavePromptCard } from "../compat.js";
 import { withholdDamageTally } from "../combat/fire-card-shape.js";
+import { injectDamageBreakdown } from "../combat/melee-damage-line.js";
 import { onGlobalClick } from "../popout-compat.js";
 import { markCardResolved } from "../card-lock.js";
 import { isPrimaryGMSession } from "../gm-session-primary.js";
@@ -391,10 +392,19 @@ async function _runConsequence(result) {
 /** The reveal card: the pre-rolled location(s) and damage of a swing the contest ruled a hit, in the base's own
  *  tally markup (and with its inline roll anchors, where the card carried them). */
 async function _postHitReveal(f, contest, payload, defender, { parried = false } = {}) {
-  const rows = Object.entries(payload?.areaDamages ?? {}).map(([area, hits]) => ({
-    location: game.i18n.has(`CYBERPUNK.${area}`) ? localize(area) : area,
-    damages: (Array.isArray(hits) ? hits : []).map(h => ({ html: h?.damageHtml || null, value: Number(h?.damage) || 0 })),
-  })).filter(r => r.damages.length);
+  // The payload's anchors are the base's bare figures; the reveal draws the formula terms and the reconciled hover
+  // beside each, from the facts the swing captured (combat/melee-damage-line.js) — what the withheld tally would have shown.
+  const rows = [];
+  for (const [area, hits] of Object.entries(payload?.areaDamages ?? {})) {
+    const damages = [];
+    for (const h of Array.isArray(hits) ? hits : []) {
+      let html = h?.damageHtml || null;
+      if (html) { try { html = await injectDamageBreakdown(html, payload?.damageContext ?? null); } catch (_e) { /* the bare figure, then */ } }
+      damages.push({ html, value: Number(h?.damage) || 0 });
+    }
+    if (!damages.length) continue;
+    rows.push({ location: game.i18n.has(`CYBERPUNK.${area}`) ? localize(area) : area, damages });
+  }
   if (!rows.length) return null;
   const names = { attacker: f.attackerName, target: defender.name, move: f.moveLabel };
   const content = await renderChatCard("melee-hit-reveal.hbs", {

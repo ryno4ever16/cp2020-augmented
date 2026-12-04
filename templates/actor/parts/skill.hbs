@@ -44,7 +44,8 @@
           here — a bare {{skill.id}} renders EMPTY and leaves the control unable to name its row. --}}
     {{#if @root.ip.enabled}}
     {{#with (lookup @root.ipBySkill skill.id) as |ipd|}}
-    <span class="cp2020ae-ip-cluster" title="{{CPLocal 'IpBanked'}} {{ipd.banked}} / cost {{ipd.cost}}">
+    {{!-- `--pending` adds the pip's own track (css) so a referee's rows line up with or without a pip. --}}
+    <span class="cp2020ae-ip-cluster{{#if @root.ip.showPending}} cp2020ae-ip-cluster--pending{{/if}}" title="{{CPLocal 'IpBanked'}} {{ipd.banked}} / cost {{ipd.cost}}">
         {{#if @root.ip.showPending}}{{#if ipd.pending}}<span class="cp2020ae-ip-pending-pip" title="{{CPLocal 'IpPendingPip'}}">+{{ipd.pending}}</span>{{/if}}{{/if}}
         <span class="cp2020ae-ip-banked">{{ipd.banked}}/{{ipd.cost}}</span>
         {{#if ipd.fromPool}}<span class="cp2020ae-ip-from-pool" title="{{CPLocal 'IpFromPoolHint' pool=ipd.fromPool}}">{{CPLocal 'IpFromPool' pool=ipd.fromPool}}</span>{{/if}}

@@ -83,7 +83,8 @@ function mechRollMods({ attackMod = 0, skillName = "", skillMod = 0, auto = true
 /** P7 timed-consumable patch (doses/duration from the item's own printed text; duration may be a
  *  roll formula, rolled at use time). */
 function mechConsumable({ doses = 1, durationTurns = "", note = "" } = {}) {
-  return { mechConsumable: { enabled: true, doses, durationTurns, note } };
+  // `dosesMax` = the printed count, so the referee's "Reset uses" (a new day) knows what full is.
+  return { mechConsumable: { enabled: true, doses, dosesMax: doses, durationTurns, note } };
 }
 
 /** Correction entry for a damage string that glued an " AP" marker onto the roll formula (e.g.
@@ -106,6 +107,16 @@ export const DATA_CORRECTIONS = {
     // HC 1D6/2 as Muscle and Bone Lace (Core p.85), so the shop lists the Core record only (user ruling, 2026-10-11).
     // Tiers I (+1) and III (+3) stay; they are the book's additions.
     Xf9N8yswXWLkh9v3: { duplicateOf: "cyberpunk2020.cyberware-old.W9lGAar8fYg3SYZh" },
+    // BigRipp (Chromebook 4 p.11: "BIGRIPP 1200eb/body weapon, 850eb/cyberlimb weapon … 14 in. triangular blade of
+    // carboglas"): the base records carry only the schema's placeholder Weapon block (Pistol 2d6+1, no Weapon
+    // work-type) so the blade never appeared as an attack, never halved soft armour, never parried (table report
+    // 2026-11-04) — and their two prices are swapped against the book. The blade: Melee / Melee skill, 2D6, edged.
+    "3wug2tCfWopQrd2N": { cost: 1200, patch: { "CyberWorkType.Types": ["Weapon"], "CyberWorkType.Weapon.weaponType": "Melee",
+      "CyberWorkType.Weapon.attackType": "Melee", "CyberWorkType.Weapon.attackSkill": "Melee", "CyberWorkType.Weapon.damage": "2D6",
+      "CyberWorkType.Weapon.edged": true, "CyberWorkType.Weapon.mono": false } },   // BigRipp (body weapon)
+    n0T2xtljc5rQMOH5: { cost: 850, patch: { "CyberWorkType.Types": ["Weapon"], "CyberWorkType.Weapon.weaponType": "Melee",
+      "CyberWorkType.Weapon.attackType": "Melee", "CyberWorkType.Weapon.attackSkill": "Melee", "CyberWorkType.Weapon.damage": "2D6",
+      "CyberWorkType.Weapon.edged": true, "CyberWorkType.Weapon.mono": false } },   // BigRipp (cyberlimb weapon)
     // Super Compact Braindance → the book's full product name (Chromebook 3 p.23).
     tsY2j88C5WxOTbDG: { name: "Super Compact Braindance Recorder" },
     // LiveWires: 400eb is the NON-implant wearable's price; the body implant costs 200eb (CB3 p.24).

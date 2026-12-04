@@ -305,6 +305,10 @@ export async function applyMartialHitEffects(action, targetActor, attackerActor)
     // sweep's two follow-up numbers are marks of their own (sweep-marks.js). User rulings 2026-10-30.
     await _setProne(targetActor);
     if (action === martialActions.sweepTrip) await applySweepMarks(targetActor, attackerActor);
+    // A Throw ends the grapple it follows from, and the hold or choke riding on it: the figure thrown to the ground
+    // is no longer held (Core p.111 — Grapple "allows a Hold, Choke or Throw on later turns"). The same release
+    // Escape performs, from the attacker's side; without it the per-turn pass kept announcing a grapple that was over.
+    if (action === martialActions.throw) await _releaseHolds(targetActor);
   } else if (action === martialActions.hold) {
     await targetActor.setFlag(SCOPE, "heldBy", attackerActor?.id ?? "").catch(() => {});
     titleKey = "MartialFxHeldTitle"; bodyKey = "MartialFxHeldBody";
@@ -316,9 +320,7 @@ export async function applyMartialHitEffects(action, targetActor, attackerActor)
     await targetActor.setFlag(SCOPE, "chokeState", { formula: "1d6", by: attackerActor?.id ?? null }).catch(() => {});
     titleKey = "MartialFxChokeTitle"; bodyKey = "MartialFxChokeBody";
   } else if (action === martialActions.escape) {
-    await targetActor.unsetFlag(SCOPE, "heldBy").catch(() => {});
-    await targetActor.unsetFlag(SCOPE, "grappledBy").catch(() => {});
-    await targetActor.unsetFlag(SCOPE, "chokeState").catch(() => {});
+    await _releaseHolds(targetActor);
     titleKey = "MartialFxEscapedTitle"; bodyKey = "MartialFxEscapedBody";
   } else {
     return; // no special effect for this action
@@ -380,6 +382,18 @@ async function _setProne(actor) {
     console.warn(`${SCOPE} | could not mark the knocked-down figure prone`, err);
     return false;
   }
+}
+
+/** Release every hold-type mark on a figure — the grapple, the hold and a choke in progress — in ONE write (three
+ *  sequential unsets leave a window where a reader sees one key gone and another standing). Escape and a successful
+ *  Throw both end here. */
+async function _releaseHolds(actor) {
+  if (!actor?.update) return;
+  await actor.update({
+    [`flags.${SCOPE}.-=heldBy`]: null,
+    [`flags.${SCOPE}.-=grappledBy`]: null,
+    [`flags.${SCOPE}.-=chokeState`]: null,
+  }).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------

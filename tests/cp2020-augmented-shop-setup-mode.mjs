@@ -83,6 +83,10 @@ const r1 = await p.evaluate(async () => {
     await intoAmmoRows(win, ".cp-catalog-row[data-ammo-caliber]");
     const ammoRow = () => win.element.querySelector(".cp-catalog-row[data-ammo-caliber]");
     check("catalog rendered with generated ammo rows", !!ammoRow(), null);
+    // an unpriced bore (registry costClass "none") must not be offered: a 0eb box would be free ammunition
+    const LKs = await import("/modules/cp2020-augmented/module/lookups.js");
+    const unpricedRows = [...win.element.querySelectorAll(".cp-catalog-row[data-ammo-caliber]")].map(r => r.dataset.ammoCaliber).filter(id => (LKs.getCalibers()[id]?.costClass ?? "none") === "none");
+    check("no generated ammo row is an unpriced bore (0eb boxes are not for sale)", unpricedRows.length === 0, unpricedRows);
 
     const caliber = ammoRow().dataset.ammoCaliber;
     const sel0 = ammoRow().querySelector(".cp-catalog-ammo-load");

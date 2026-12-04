@@ -481,13 +481,28 @@ try {
       const c6 = await rollFor("Strike", k6.id);
       ok("a containing name is not a match — the Strike row does not roll Nova Strike",
         c6.head !== "5d6", c6.formula);
-      ok("with nothing better, the stamped fallback item is what fires (unchanged behaviour)",
-        c6.head === "1d6", c6.formula);
+      // Ruling A (2026-11-16): a maneuver the tables PRICE never takes the stamped item's damage — with no
+      // catalog entry or named item of its own it rolls the printed formula through the stand-in.
+      ok("a priced maneuver with nothing of its own rolls the table through the stand-in, not the stamped Kick",
+        c6.head === "1d6/2", c6.formula);
       ok("NEGATIVE: the resolver reports no per-action match for this actor",
         sheet._cpResolveMartialActionItem?.("Strike", "") == null, sheet._cpResolveMartialActionItem?.("Strike", "")?.name);
+      ok("the resolver answers null for a priced maneuver even when a fallback id is stamped",
+        sheet._cpResolveMartialActionItem?.("Strike", k6.id) == null, sheet._cpResolveMartialActionItem?.("Strike", k6.id)?.name);
+      ok("an action the tables do not price keeps the stamped fall-through (Grapple)",
+        sheet._cpResolveMartialActionItem?.("Grapple", k6.id)?.id === k6.id,
+        sheet._cpResolveMartialActionItem?.("Grapple", k6.id)?.name);
       ok("an action with neither rung falls through to the stamped id",
         sheet._cpResolveMartialActionItem?.("BlockParry", nova.id)?.id === nova.id,
         sheet._cpResolveMartialActionItem?.("BlockParry", nova.id)?.name);
+
+      // ── Case 6b: the actor's ONLY martial item is named for no action (a hand-made claw) — the Strike
+      //    row rolls the table; the claw itself fires from its own weapon row. ──
+      await clearGear();
+      const claw = await handMade("Nova Strike", "5D6");
+      const c6b = await rollFor("Strike", claw.id);
+      ok("Strike row on an actor owning only an unrelated martial item rolls the table's 1d6/2",
+        c6b.head === "1d6/2", c6b.formula);
 
       // ── Case 7: two catalog Strikes — the equipped copy wins, in both directions. ──
       await clearGear();
@@ -571,6 +586,21 @@ try {
       ok("every rendered row still stamps the same single item id (the defect's input, kept)",
         !!strikeRow && !!kickRow && strikeRow.dataset.itemId === kickRow.dataset.itemId && !!strikeRow.dataset.itemId,
         `${strikeRow?.dataset?.itemId} / ${kickRow?.dataset?.itemId}`);
+      // ── ROW LABELS (2026-11-05 ruling): the two defensive rows say what a click does — DECLARE a stance —
+      //    under their own panel keys; the shared action keys the dialogs and the defense window print are untouched. ──
+      const labelOf = (r) => (r?.querySelector("label.name")?.textContent ?? "").trim();
+      const dodgeRow = rows.find(r => r.dataset.action === "Dodge"), blockRow = rows.find(r => r.dataset.action === "BlockParry");
+      ok("the Dodge row prints its declaration label under the panel's own key, action key unchanged",
+        !!dodgeRow && labelOf(dodgeRow) === "Declare Dodge" && labelOf(dodgeRow) === game.i18n.localize("CYBERPUNK.MartialPanelDodge"), labelOf(dodgeRow));
+      ok("the Block/Parry row prints its declaration label under the panel's own key, action key unchanged",
+        !!blockRow && labelOf(blockRow) === "Declare Block/Parry" && labelOf(blockRow) === game.i18n.localize("CYBERPUNK.MartialPanelBlockParry"), labelOf(blockRow));
+      ok("NEGATIVE: an attack row keeps the action's shared name (Strike)",
+        !!strikeRow && labelOf(strikeRow) === game.i18n.localize("CYBERPUNK.Strike") && labelOf(strikeRow) === "Strike", labelOf(strikeRow));
+      ok("the shared keys the defense window and dialogs print are unchanged (Dodge · Block/Parry)",
+        game.i18n.localize("CYBERPUNK.Dodge") === "Dodge" && game.i18n.localize("CYBERPUNK.BlockParry") === "Block/Parry",
+        `${game.i18n.localize("CYBERPUNK.Dodge")} / ${game.i18n.localize("CYBERPUNK.BlockParry")}`);
+      ok("wiring: every row's hint tooltip resolves (no raw key) and every row carries its action key",
+        rows.every(r => !!r.dataset.action && !/^CYBERPUNK\./.test(r.getAttribute("title") ?? "")), rows.map(r => r.dataset.action).join(","));
       const beforeClick = new Set(game.messages.map(m => m.id));
       const sinceClick = fired.length;
       strikeRow?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));

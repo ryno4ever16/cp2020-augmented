@@ -915,6 +915,15 @@ async _prepareCyberware(sheet) {
     if (root.dataset.cpMechConsumableBound === "1") return;
     root.dataset.cpMechConsumableBound = "1";
     root.addEventListener("click", async (event) => {
+      if (event.target?.closest?.(".cp-consumable-reset")) {
+        // The referee's "new day": the uses go back to the printed count (table request 2026-11-05).
+        event.preventDefault();
+        if (!game.user?.isGM) return;
+        const max = this.item.system?.mechConsumable?.dosesMax;
+        if (max === null || max === undefined) return;
+        await this.item.update({ "system.mechConsumable.doses": Math.max(0, Math.floor(Number(max) || 0)) });
+        return;
+      }
       if (event.target?.closest?.(".cp-consumable-use")) {
         event.preventDefault();
         await useConsumable(this.item);

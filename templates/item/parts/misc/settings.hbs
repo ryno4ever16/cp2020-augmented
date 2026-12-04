@@ -151,6 +151,15 @@
     </div>
     {{#unless system.mechConsumable.unlimited}}
     {{> (template "fields/number") label="MechConsumableDoses" edit="system.mechConsumable.doses"}}
+    {{!-- The referee's one-click "new day": restores the uses to the printed count (dosesMax, set by the item's
+         mechanics entry). Referee only; the field above stays hand-editable for everyone who may edit. --}}
+    {{#if isGM}}{{#if system.mechConsumable.dosesMax}}
+    <div class="field" title="{{CPLocal "MechConsumableResetHint" max=system.mechConsumable.dosesMax}}">
+        <label>{{CPLocal "MechConsumableReset"}}</label>
+        <span class="flex-pad"></span>
+        <button type="button" class="cp-consumable-reset nogrow">{{CPLocal "MechConsumableReset"}}</button>
+    </div>
+    {{/if}}{{/if}}
     {{/unless}}
     <div class="field" title="{{CPLocal "MechConsumableDurationHint"}}">
         <label for="system.mechConsumable.durationTurns">{{CPLocal "MechConsumableDuration"}}</label>

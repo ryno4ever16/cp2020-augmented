@@ -446,7 +446,8 @@ try {
     // ── and the CENSUS agrees with it: the visible compendium set, and no ammunition ──────────
     const inDefault = new Set(wantSet);
     const wantOpen = visible.filter(i => inDefault.has(i.category)).length;
-    const calibers = Object.keys(LK.getCalibers()).length;
+    // the generated rows are the PRICED calibers (an unpriced bore gets no row — shop/catalog.js _buildAmmoCatalogRows)
+    const calibers = Object.values(LK.getCalibers()).filter(c => (c?.costClass ?? "none") !== "none").length;
     chk("default set: the opening census is the visible catalog under exactly that set",
       census() === wantOpen, `data-total=${census()} vs index=${wantOpen}`);
     chk("default set: which is a list far past the window threshold", census() > 1000, census());
@@ -1206,7 +1207,7 @@ try {
           pPainted > 0 && pPainted <= pTotal, `${pPainted} painted of ${pTotal}`);
         chk("per-viewer: with none of the caliber rows, which the default set leaves out",
           r.querySelectorAll(".cp-catalog-list .cp-catalog-row[data-ammo-caliber]").length === 0,
-          `${r.querySelectorAll(".cp-catalog-list .cp-catalog-row[data-ammo-caliber]").length}/${Object.keys(LK.getCalibers()).length}`);
+          `${r.querySelectorAll(".cp-catalog-list .cp-catalog-row[data-ammo-caliber]").length}/${Object.values(LK.getCalibers()).filter(c => (c?.costClass ?? "none") !== "none").length}`);
         await W.close();
         return checks;
       }, gmCounts.weapons));

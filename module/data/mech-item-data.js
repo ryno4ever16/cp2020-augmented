@@ -258,6 +258,8 @@ function mechConsumableField() {
   return new f.SchemaField({
     enabled:       new f.BooleanField({ initial: MECH_CONSUMABLE_DEFAULTS.enabled }),
     doses:         new f.NumberField({ initial: MECH_CONSUMABLE_DEFAULTS.doses }),
+    // The full count the referee's "Reset uses" restores (a new day); null = no reset offered (table request 2026-11-05).
+    dosesMax:      new f.NumberField({ nullable: true, initial: null }),
     unlimited:     new f.BooleanField({ initial: MECH_CONSUMABLE_DEFAULTS.unlimited }),
     durationTurns: new f.StringField({ initial: MECH_CONSUMABLE_DEFAULTS.durationTurns }),
     note:          new f.StringField({ initial: MECH_CONSUMABLE_DEFAULTS.note })

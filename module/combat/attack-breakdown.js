@@ -392,8 +392,53 @@ function _renderAttackBreakdown(_message, html) {
   }
 }
 
+/* ───────────────────────── the initiative card (table request 2026-11-04) ───────────────────────── */
+
+/**
+ * The initiative roll, labelled by position. Core rolls the system's formula
+ * `1d10 + @stats.ref.total + @CombatSenseMod + @initiativeMod + @initiativeImplantMod` (system.json), which the
+ * powered-armour layer reuses slot for slot and the PA Combat Sense rule may extend by one more term; so the
+ * numeric terms are read off the ROLL in that order (never off the actor, whose figures may have moved since)
+ * and every count/value/total has to reconcile or there is no hover. Returns `{ rows, total }` or null.
+ */
+export function initiativeBreakdownRows(roll) {
+  if (!roll) return null;
+  const dice = diceOf(roll);
+  if (!dice) return null;
+  const nums = signedNumericTerms(roll);
+  if (nums.length < 4 || nums.length > 5) return null;
+  const total = Number(roll.total ?? roll._total);
+  if (!Number.isFinite(total) || dice.total + nums.reduce((a, b) => a + b, 0) !== total) return null;
+  const keys = ["InitiativeBreakdownRef", "InitiativeBreakdownCombatSense", "InitiativeBreakdownMod", "InitiativeBreakdownImplant", "InitiativeBreakdownOther"];
+  const rows = [{ key: "die", label: dice.results.length > 1
+      ? localizeParam("AttackBreakdownDieExploded", { results: dice.results.join(" + ") })
+      : localize("AttackBreakdownDie"), value: dice.total, die: true }];
+  nums.forEach((v, i) => rows.push({ key: keys[i], label: localize(keys[i]), value: v }));
+  return { rows, total };
+}
+
+/** Core's initiative card (`flags.core.initiativeRoll`) renders a bare total; wrap it in the formula anchor so the
+ *  shared hover explains it. Runs before the anchor pass in the same render. */
+function _renderInitiativeBreakdown(message, html) {
+  try {
+    if (message?.getFlag?.("core", "initiativeRoll") !== true) return;
+    const root = html instanceof HTMLElement ? html : (html?.[0] ?? null);
+    const totalEl = root?.querySelector?.(".dice-total");
+    if (!totalEl || totalEl.querySelector(`a.${FORMULA_ANCHOR_CLASS}`)) return;
+    const data = initiativeBreakdownRows(message.rolls?.[0]);
+    if (!data) return;
+    const a = document.createElement("a");
+    a.className = FORMULA_ANCHOR_CLASS;
+    a.title = localize("InitiativeBreakdownHint");
+    a.setAttribute(ATTACK_DATA_ATTR, JSON.stringify(data));
+    a.textContent = totalEl.textContent.trim();
+    totalEl.replaceChildren(a);
+  } catch (_e) { /* a card the hover cannot explain stays a plain card */ }
+}
+
 /** Registered through onChatCardRender so the log's first scrollback batch (rendered before `ready`)
  *  gets the hover too - the same reason the apply control and the card lock register that way. */
 export function registerAttackBreakdownRender() {
+  onChatCardRender(_renderInitiativeBreakdown);
   onChatCardRender(_renderAttackBreakdown);
 }

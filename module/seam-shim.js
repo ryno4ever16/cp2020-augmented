@@ -29,6 +29,7 @@ import { getWeaponLongRange } from "./combat/rangefinding.js";
 // as `fumbleClass` and every consumer reads the FIELD, never the derivation.
 import { rangedFumbleClassFrom } from "./combat/fumble-outcome.js";
 import { buildAttackContext, attackBreakdownRows, injectAttackBreakdown } from "./combat/attack-breakdown.js";
+import { buildDamageContext, injectDamageBreakdown } from "./combat/melee-damage-line.js";
 import { liftFumbleBlock } from "./combat/fire-card-shape.js";
 import { isFlameWeapon, flameProfileFields } from "./combat/flame.js";
 import { skillItemFor } from "./martial/martial.js";
@@ -232,8 +233,12 @@ const AMMO_EFFECT_FIELDS = [
  *  rest. Pure-ish read; safe when there's no ammo (returns whatever the weapon provides, else {}). */
 export function ammoEffectFields(weapon) {
   let out = {};
-  const ammoSys = weapon?.actor?.items?.get?.(weapon?.system?.ammoItemId)?.system;
-  for (const sys of [ammoSys, weapon?.system]) {
+  // A cyberweapon keeps its weapon stats under `CyberWorkType.Weapon` — the base's `_getWeaponSystem()` is the one
+  // accessor for both shapes — so its `edged` / `mono` reach the apply like a hand weapon's (table report 2026-11-04:
+  // a carboglas blade halved no soft armour because only `system.*` of a `weapon` item was ever read).
+  const weaponSys = (typeof weapon?._getWeaponSystem === "function" ? weapon._getWeaponSystem() : null) ?? weapon?.system;
+  const ammoSys = weapon?.actor?.items?.get?.(weaponSys?.ammoItemId ?? weapon?.system?.ammoItemId)?.system;
+  for (const sys of [ammoSys, weaponSys, weapon?.system]) {
     if (!sys) continue;
     for (const k of AMMO_EFFECT_FIELDS) if (out[k] === undefined && sys[k] !== undefined) out[k] = sys[k];
   }
@@ -352,6 +357,10 @@ function installWeaponFiredShim(ItemProto) {
         // reads them (combat/attack-breakdown.js). Null when the item cannot answer; the card is then
         // left exactly as the base drew it.
         attackContext: buildAttackContext(this, attackMods, name),
+        // The facts the card's DAMAGE line needs for a hand-to-hand swing — the item's damage, the strength bonus,
+        // the martial art's level and whether it counts — read now for the same reason (combat/melee-damage-line.js).
+        // Null for a ranged pull.
+        damageContext: buildDamageContext(this, attackMods, name),
         fallbackTargetActorId: attackMods?.targetActor?.id ?? null,
         // The aimed-at token, captured for PRESENTATION only (see the two-field note at the emit below).
         // The base system hands its target-token list to __fullAuto ONLY, so the multi-hit card carries a
@@ -545,6 +554,7 @@ function _emitRollOnlyMartial(data) {
     fireMethod: ctx.fireMethod ?? null,
     dualWield: ctx.dualWield === true,
     attackContext: ctx.attackContext ?? null,
+    damageContext: null,   // a roll-only martial card has no damage line to explain
     attackType: ctx.attackType ?? null,
     areaDamages: {},
     targetTokenId: null,
@@ -599,6 +609,14 @@ function installRenderEmit() {
         const breakdown = attackBreakdownRows(data.attackRoll, _fireCtx.attackContext, data);
         if (breakdown) out = injectAttackBreakdown(out, breakdown);
       } catch (e) { console.warn("cp2020-augmented | attack breakdown skipped", e); }
+    }
+    // ⭐ THE DAMAGE LINE SAYS WHAT IT ROLLED (table report 2026-11-08): a hand-to-hand hit's damage figure gains the
+    // formula terms beside it and the reconciled hover on them, from the roll record the base's own anchor carries
+    // (combat/melee-damage-line.js). Written into the stored markup here, like the attack breakdown above, so every
+    // client draws the same line. A contested swing's tally is withheld below and comes back on the reveal card,
+    // which runs the same pass over the payload's anchors (martial/melee-contest.js).
+    if (_fireCtx?.damageContext && path === MULTI_HIT_TEMPLATE && typeof out === "string") {
+      try { out = await injectDamageBreakdown(out, _fireCtx.damageContext); } catch (e) { console.warn(`${SCOPE} | damage breakdown skipped`, e); }
     }
     if (path === MULTI_HIT_TEMPLATE && typeof out === "string") {
       // ⭐ THE FUMBLE BLOCK SITS UNDER THE ATTACK LINE (user report 2026-10-30, "fumbles are confusingly placed"):
@@ -738,6 +756,9 @@ function installRenderEmit() {
           // The attack's own context as captured at the trigger pull — the martial ACTION and style among
           // its fields. Read by the melee contest (which manoeuvre lands on a hit) and by nothing else yet.
           attackContext: _fireCtx.attackContext ?? null,
+          // The damage line's facts for a hand-to-hand swing (combat/melee-damage-line.js), read by the contest's reveal
+          // card, which redraws the withheld tally from the payload's anchors. Null for a ranged shot.
+          damageContext: _fireCtx.damageContext ?? null,
           // WHAT KIND OF ATTACK THIS WEAPON MAKES — carried for the readers that never see the item
           // (the GM's client, resolving a relayed payload). See the note where it is captured.
           attackType: _fireCtx.attackType ?? null,

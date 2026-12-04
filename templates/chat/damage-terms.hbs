@@ -1,0 +1,8 @@
+{{!--
+  The damage line's terms (module/combat/melee-damage-line.js): the base's attack-line idiom — one `.roll-result` chip
+  per die face and per modifier (templates/chat/multi-hit.hbs) — drawn beside the damage figure from the roll record
+  the figure's anchor carries. With a reconciled breakdown the terms are the hover's anchor (the attack total's own
+  `cp-formula-total` contract, bound by combat/attack-breakdown.js); without one they are plain chips. A zero modifier
+  and the operator before it carry `cp-zero-term`, which the stylesheet hides as it does on the attack line.
+--}}
+{{#if breakdown}}<a class="cp-formula-total cp-damage-terms" title="{{hint}}" data-cp-breakdown="{{breakdown}}">{{else}}<span class="cp-damage-terms">{{/if}}<span class="roll-results">{{#each terms}}{{#if die}}<span class="roll-result roll die d{{faces}}">{{text}}</span>{{else}}<span class="roll-result inactive{{#if zero}} cp-zero-term{{/if}}">{{text}}</span>{{/if}}{{/each}}</span>{{#if breakdown}}</a>{{else}}</span>{{/if}}

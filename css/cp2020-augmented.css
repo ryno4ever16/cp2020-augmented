@@ -564,8 +564,31 @@
 .cp2020ae-ip-skills-header .cp2020ae-ip-pool { white-space: nowrap; opacity: 0.9; }
 /* Foundry stretches buttons to fill a flex row by default — keep the toggle content-sized. */
 .cp2020ae-ip-skills-header .cp2020ae-ip-lock-toggle { flex: 0 0 auto; width: auto; display: inline-flex; align-items: center; gap: 4px; }
-.cp2020ae-ip-cluster { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; }
-.cp2020ae-ip-banked { font-variant-numeric: tabular-nums; opacity: 0.85; }
+/* The cluster is a FIXED-TRACK grid, not a content-sized flex run (2026-11-18, table report: rows with
+   different IP states — "3/20", "+3 12/90", "35/40 +5 pool ↑" — were 48 to 129 px wide, and the name
+   label absorbed the difference, so the stat, chip, icons and level box slid by up to 80 px from row to
+   row). Every row now reserves the same width whatever it shows: the bank/cost pair right-aligned in
+   its track, the pool share in the next, the raise arrow in the last. The referee-only pending pip
+   gets a leading track only when pending display is on (`--pending`, set by skill.hbs), so a player's
+   row is never wider than the widest state it could already show. Mirrors the base's own idiom for a
+   cell that must line up: a fixed basis (`.smallnumber` is `flex: 0 0 2.5em`). */
+.cp2020ae-ip-cluster {
+  display: inline-grid;
+  grid-template-columns: [bank] 4em [pool] 3.5em [up] 1.1em;
+  align-items: center;
+  column-gap: 2px;
+  margin-left: 6px;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.cp2020ae-ip-cluster--pending { grid-template-columns: [pip] 2em [bank] 4em [pool] 3.5em [up] 1.1em; }
+/* The base paints every `.field > span > *` with its own side padding; inside the tracks that padding
+   is just slack, so the cells sit flush and the track widths above are the whole budget. */
+.cp2020ae-ip-cluster > * { padding-left: 0; padding-right: 0; }
+.cp2020ae-ip-pending-pip { grid-column: pip; justify-self: end; }
+.cp2020ae-ip-banked { grid-column: bank; justify-self: end; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.cp2020ae-ip-from-pool { grid-column: pool; justify-self: start; padding-left: 4px; }
+.cp2020ae-ip-level-up { grid-column: up; justify-self: center; }
 /* The pool's share of a raise the skill's own bank can't cover — printed beside the bank/cost pair so
    the row accounts for every IP the level-up control is about to spend. */
 .cp2020ae-ip-from-pool { font-variant-numeric: tabular-nums; font-size: 0.85em; opacity: 0.8; color: var(--color-text-hyperlink, #ff7b00); }
@@ -2205,6 +2228,8 @@ body.cp-carolingian .cyberpunk .cp-unworn-armor-notice {
 .cp-parry-btn.cp-active { color: #44aaff; }
 
 .cp-add-action-btn { cursor: pointer; color: #888; }
+/* The multi-action CLEAR control beside the count badge (GM and owners; table request 2026-11-04). */
+.cp-clear-action-btn { cursor: pointer; color: #888; }
 
 .cp-action-count-badge { font-size: 0.74em; padding: 1px 4px; border-radius: 3px; background: rgba(80, 80, 80, 0.7); color: var(--color-text-light-primary, #ccc); margin-right: 2px; line-height: 1.6; pointer-events: none; }
 /* ACPA pilot has declared more actions than ½ REF allows (MM p.54) — advisory highlight, not a block. */
@@ -4504,4 +4529,11 @@ body.theme-light .chat-message .cyberpunk h4 { color: inherit; }
 .cp-attack-tip .cp-attack-row > span:last-child { font-variant-numeric: tabular-nums; }
 .cp-attack-tip .cp-attack-row-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--color-border-light-tertiary, rgba(255, 255, 255, 0.25)); font-weight: 600; }
 .cp-attack-tip .cp-attack-row-dc { opacity: 0.85; }
+
+/* ── Damage-line terms (2026-11-08) — the attack line's chips on a hand-to-hand damage figure
+   (module/combat/melee-damage-line.js, templates/chat/damage-terms.hbs). The base scopes its chip spacing to
+   `.field .roll-results`; the tally's <li> is not a field, so the same spacing is restated for this line. */
+.chat-message .damage-tally .cp-damage-terms { margin-left: 6px; white-space: nowrap; }
+.chat-message .damage-tally .cp-damage-terms .roll-results > span.roll-result { padding-left: 0; padding-right: 0; }
+.chat-message .damage-tally a.cp-damage-terms { text-decoration: underline dotted; text-underline-offset: 2px; }
 

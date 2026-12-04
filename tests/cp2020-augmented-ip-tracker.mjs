@@ -229,6 +229,23 @@ try {
           await sleep(500);
           const options = [...(manual?.element?.querySelectorAll('select[name="actor"] option') ?? [])].map(o => o.value);
           ok("the manual-add list offers the player character and not the unowned NPC", options.includes(actor.id) && !options.includes(npc.id), JSON.stringify({ n: options.length, pc: options.includes(actor.id), npc: options.includes(npc.id) }));
+          // The destination offers the GENERAL POOL beside the actor's skills in every mode (table request 2026-11-05:
+          // pooled and per-skill awards were never available together); an award sent there lands on the pool.
+          const mroot = manual?.element;
+          const actorSel = mroot?.querySelector('select[name="actor"]');
+          if (actorSel) { actorSel.value = actor.id; actorSel.dispatchEvent(new Event("change")); await sleep(250); }
+          const destSel = mroot?.querySelector('select[name="skill"]');
+          const hasPool = !!destSel?.querySelector('option[value="__pool__"]');
+          const skillOpts = destSel ? destSel.querySelectorAll("option").length - 1 : 0;
+          const poolBefore = IP.poolForActor(actor);
+          if (destSel) {
+            destSel.value = "__pool__";
+            const amt = mroot.querySelector('input[name="amount"]'); if (amt) amt.value = "2";
+            mroot.querySelector('button[data-action="add"]')?.click();
+            await sleep(700);
+          }
+          ok("manual add: the destination select offers the general pool AND the actor's skills", hasPool && skillOpts > 0, JSON.stringify({ hasPool, skillOpts }));
+          ok("manual add to the pool: the actor's pool grows by the amount", IP.poolForActor(actor) === poolBefore + 2, `${poolBefore} → ${IP.poolForActor(actor)}`);
           try { await manual?.close({ animate: false }); } catch {}
         } finally { await npc.delete().catch(() => {}); }
       }
@@ -880,6 +897,73 @@ try {
     return { checks };
   });
   failures += report("8 — The skill-level row's write path enforces the lock", S8.checks);
+
+
+  // ── 9 — THE SKILL ROWS' COLUMNS HOLD STILL ACROSS IP STATES (table report 2026-11-18). The IP cluster at the
+  //    end of a row used to be content-sized ("3/20" 48 px, "35/40 +5 pool ↑" 129 px) and the name label absorbed the
+  //    difference, so the stat, chip, icons and level box slid by up to 80 px from row to row (the before-probe,
+  //    import-staging/battery-logs/ip-rows/before.log: level box 717..797 within one grid column). The cluster is
+  //    now a fixed-track grid (css .cp2020ae-ip-cluster). Rows are grouped by the grid column they sit in, and
+  //    within a column every cell edge must agree — at the default width and at a wider one. ──
+  const S9 = await page.evaluate(async () => {
+    const SCOPE = "cp2020-augmented";
+    const checks = [];
+    const push = (name, pass, got) => checks.push({ name, pass: !!pass, got });
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    let actor = null; const prev = {};
+    try {
+      for (const k of ["ipRawTracking", "ipAwardModel", "ipShowPending"]) { try { prev[k] = game.settings.get(SCOPE, k); } catch (e) { prev[k] = undefined; } }
+      await game.settings.set(SCOPE, "ipRawTracking", true);
+      await game.settings.set(SCOPE, "ipAwardModel", "manual");
+      try { await game.settings.set(SCOPE, "ipShowPending", true); } catch (e) { /* key absent on this build */ }
+      for (const x of game.actors.filter(x => x.name === "__PW__ IP RowGeom")) await x.delete().catch(() => {});
+      actor = await Actor.create({ name: "__PW__ IP RowGeom", type: "character" });
+      const byName = (n) => actor.items.find(i => i.type === "skill" && i.name === n);
+      // [skill, level, banked, pending]: none · partial bank · affordable from the bank · bank + pool share · pending pip
+      const plan = [["Handgun", 1, 0, 0], ["Rifle", 2, 3, 0], ["Stealth", 1, 10, 0], ["Athletics", 4, 35, 0], ["Brawling", 9, 12, 3]];
+      for (const [n, lv, bank, pend] of plan) {
+        const sk = byName(n); push(`fixture skill ${n} present`, !!sk, sk?.name); if (!sk) continue;
+        await sk.update({ "system.level": lv });
+        if (bank) await sk.setFlag(SCOPE, "ip", bank);
+        if (pend) await sk.setFlag(SCOPE, "ipPending", pend);
+      }
+      await actor.setFlag(SCOPE, "ipPool", 10);
+      await actor.sheet.render(true); await sleep(1200);
+      const root = actor.sheet.element;
+      const texts = () => Object.fromEntries(plan.map(([n]) => [n, root.querySelector(`.field.skill[data-item-id="${byName(n)?.id}"] .cp2020ae-ip-cluster`)?.textContent.replace(/\s+/g, " ").trim()]));
+      const t = texts();
+      push("the five rows show five different IP states", new Set(Object.values(t)).size === 5, JSON.stringify(t));
+      push("the pending pip renders for the referee", /^\+3 /.test(t.Brawling ?? ""), t.Brawling);
+      push("the pool share renders on the row the bank cannot cover alone", /\+5 pool/i.test(t.Athletics ?? ""), t.Athletics);
+      const measure = (label) => {
+        const rows = [...root.querySelectorAll(".field.skill")].filter(r => r.offsetParent !== null && !r.classList.contains("cp-hidden") && r.getBoundingClientRect().height > 0);
+        const L = (el) => Math.round(el?.getBoundingClientRect().left ?? NaN), W = (el) => Math.round(el?.getBoundingClientRect().width ?? NaN);
+        // group by the grid column the row sits in (its own left edge)
+        const cols = new Map();
+        for (const r of rows) { const k = L(r); if (!cols.has(k)) cols.set(k, []); cols.get(k).push(r); }
+        push(`${label}: the list lays rows out in two grid columns`, cols.size === 2, [...cols.keys()].join(","));
+        const spread = (els, pick) => { const v = els.map(pick).filter(Number.isFinite); return Math.max(...v) - Math.min(...v); };
+        for (const [x, els] of cols) {
+          push(`${label}: column @${x} — the level box sits at one x in every row (${els.length} rows)`, spread(els, r => L(r.querySelector("input.skill-level"))) <= 1, spread(els, r => L(r.querySelector("input.skill-level"))));
+          push(`${label}: column @${x} — the edit/delete controls sit at one x in every row`, spread(els, r => L(r.querySelector(".item-controls"))) <= 1, spread(els, r => L(r.querySelector(".item-controls"))));
+          push(`${label}: column @${x} — the IP cluster is one width in every row`, spread(els, r => W(r.querySelector(".cp2020ae-ip-cluster"))) <= 1, spread(els, r => W(r.querySelector(".cp2020ae-ip-cluster"))));
+        }
+        const clipped = rows.flatMap(r => [...(r.querySelector(".cp2020ae-ip-cluster")?.children ?? [])].filter(c => c.scrollWidth > c.clientWidth + 1).map(c => r.dataset.itemId + ":" + c.className));
+        push(`${label}: no IP cell is clipped inside its track`, clipped.length === 0, clipped.slice(0, 4).join(" ") || "none");
+      };
+      measure("default width");
+      await actor.sheet.setPosition({ width: 1000 }); await sleep(600);
+      measure("1000px");
+    } catch (e) {
+      push("section 9 ran to completion", false, String(e?.message ?? e));
+    } finally {
+      try { await actor?.sheet?.close(); } catch (e) { /* not open */ }
+      for (const [k, v] of Object.entries(prev)) { try { if (v !== undefined) await game.settings.set(SCOPE, k, v); } catch (e) { /* key absent */ } }
+      try { await actor?.delete(); } catch (e) { /* gone */ }
+    }
+    return { checks };
+  });
+  failures += report("9 — The skill rows' columns hold still across IP states", S9.checks);
 
 
   // ── 10 — THE POOL: the Balances boxes write on a fresh window, the strip counts the pool, and a PLAYER sees it on

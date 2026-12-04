@@ -633,6 +633,9 @@ export function gradeMatrixOf({ r = 1, g = 1, b = 1 } = {}) {
 export function armedImplantOf(actor) {
   for (const item of actor?.items ?? []) {
     if (!isActivatedInitiativeBoost(item)) continue;
+    // Installed AND switched on. An implant sitting uninstalled in the inventory arms nothing however its switch
+    // stands — the two questions the base's own payload sum asks (actor.js `_getCharacteristicChecksMods`).
+    if (item.system?.equipped !== true) continue;
     if (item.system?.EffectActive === true) return item;
   }
   return null;

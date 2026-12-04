@@ -117,6 +117,16 @@ try {
       };
       const kiroshi = await mkFrom(PACK, "6YZWh3c73DRynHoi");
       ok("PR41: Kiroshi humanityCost '3d6+' → '3d6'", kiroshi.system.humanityCost === "3d6", kiroshi.system.humanityCost);
+      // BigRipp (table report 2026-11-04): the base records become a melee Weapon work-type, 2D6, edged — and the
+      // book's prices (meat 1200 / cyberlimb 850) replace the pack's swapped pair.
+      const rippBody = await mkFrom(PACK, "3wug2tCfWopQrd2N");
+      const rippLimb = await mkFrom(PACK, "n0T2xtljc5rQMOH5");
+      const bladeOf = (it) => ({ types: it.system.CyberWorkType?.Types ?? null, w: it.system.CyberWorkType?.Weapon ?? {}, cost: it.system.cost });
+      const rb = bladeOf(rippBody), rl = bladeOf(rippLimb);
+      ok("BigRipp (body weapon): Weapon work-type, Melee/Melee, 2D6, edged, 1200eb",
+        rb.types?.includes("Weapon") && rb.w.attackType === "Melee" && rb.w.attackSkill === "Melee" && rb.w.damage === "2D6" && rb.w.edged === true && rb.cost === 1200, JSON.stringify(rb));
+      ok("BigRipp (cyberlimb weapon): Weapon work-type, Melee/Melee, 2D6, edged, 850eb",
+        rl.types?.includes("Weapon") && rl.w.attackType === "Melee" && rl.w.damage === "2D6" && rl.w.edged === true && rl.cost === 850, JSON.stringify(rl));
       const blitz = await mkFrom(PACK, "Vg33kDXF2VZlqX1K");
       ok("PR43: Blitzkrieg 1050eb / surg M / HC 2d6", blitz.system.cost === 1050 && blitz.system.surgCode === "M" && blitz.system.humanityCost === "2d6", `${blitz.system.cost}/${blitz.system.surgCode}/${blitz.system.humanityCost}`);
       const fak = await mkFrom("cyberpunk2020.medical", "fA02aOWaC6JRuWg8");

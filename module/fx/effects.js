@@ -56,7 +56,7 @@ import { fumbleStandsRailsDown } from "../combat/fumble-outcome.js";
 // blast flow off this derivation and this rail draws it off the same one, so a grenade cannot be a
 // grenade to the mechanics and a bullet to the picture. See combat/area-delivery.js.
 import { areaDeliveryKind, areaDeliveryIsLaunched } from "../combat/area-delivery.js";
-import { rayPolygonPoints, pointInPolygon } from "../combat/area-geometry.js";
+import { rayPolygonPoints, pointInPolygon, rectPolygonPoints, polygonsIntersect } from "../combat/area-geometry.js";
 // The closest-mode wall query behind the EXEMPT clip (2026-08-26). Same file and same backend the
 // naked-wall exemption itself is decided on, so a round is stopped by the very wall that exempted it.
 import { wallImpactPoint } from "../combat/area-shapes.js";
@@ -3719,10 +3719,15 @@ export function patternAudioPlanFor(payload, shooterToken) {
   const { corridor, origin, lengthPx } = laid;
   const poly = rayPolygonPoints(origin.x, origin.y, corridor.angleDeg, lengthPx, laid.widthPx);
   const victims = [];
+  const gs = Number(canvas?.grid?.size) || 100;
   for (const tok of canvas.tokens?.placeables ?? []) {
     if (!tok?.actor || tok.id === shooterToken.id) continue;
-    const c = tok.center ?? centerOf(tok);
-    if (!c || !pointInPolygon(c.x, c.y, poly)) continue;
+    // The same footprint test the resolution applies (combat/area-shapes.js tokensOverlappingArea): a figure whose
+    // square the strip crosses is sounded, centre inside or not — the rail and the apply must agree on who is in.
+    const d = tok.document ?? tok;
+    const foot = rectPolygonPoints(Number(d.x) || 0, Number(d.y) || 0, (Number(d.width) || 1) * gs, (Number(d.height) || 1) * gs);
+    if (!polygonsIntersect(foot, poly)) continue;
+    const c = tok.center ?? centerOf(tok);   // the impact's position along the strip, for the delay ladder below
     // ⭐ ONLY A NAKED-WALL EXEMPTION SILENCES A FIGURE. A figure behind a VALUED barrier is in the
     // pattern and the confirm is going to damage it through that barrier's SP, so it is sounded like
     // anyone else the rounds reach — presenting it as untouched would be the rail contradicting the

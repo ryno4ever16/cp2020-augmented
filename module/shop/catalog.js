@@ -656,7 +656,10 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _buildAmmoCatalogRows() {
     const img = "modules/cp2020-augmented/img/weapon-icon.svg";
-    return Object.entries(getCalibers()).map(([id, c]) => ({
+    // A bore the registry carries UNPRICED (costClass "none": a printed bore no book prices, kept so its weapon can
+    // load — lookups.js, the printed-bores block) gets no generated row: a 0eb box of one round is not a thing to
+    // sell. Such ammunition is made by hand until the referee prices the bore.
+    return Object.entries(getCalibers()).filter(([, c]) => (c?.costClass ?? "none") !== "none").map(([id, c]) => ({
       ammo: true, caliber: id,
       name: (c && c.label) ? c.label : id,
       img, cost: getAmmoBoxPrice(id, "standard"), boxSize: Number(getCaliberBox(id).box) || 1,

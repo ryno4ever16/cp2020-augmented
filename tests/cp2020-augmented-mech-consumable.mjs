@@ -68,9 +68,40 @@ const r = await p.evaluate(async () => {
   await imp.update({ "system.EffectActive": true }); await sleep(1200);
   msgs = game.messages.contents.filter(m => !before.has(m.id)).map(m => m.content).join("\n");
   const marker0 = (actor.getFlag(SCOPE, "consumableState") ?? [])[0] ?? null;
+  const icon0 = actor.effects.find(e => e.getFlag(SCOPE, "consumableItemId") === imp.id) ?? null;
   out.activate = { doses: imp.system.mechConsumable.doses, active: imp.system.EffectActive,
     marker: marker0 ? { turnsLeft: marker0.turnsLeft, itemId: marker0.itemId === imp.id } : null,
-    cardTurns: /2 turn/.test(msgs) };
+    cardTurns: /2 turn/.test(msgs),
+    // The token icon is the MODULE's clock (table report 2026-11-04): turns left in its name, no core duration.
+    // STORED duration (`_source`): core's PREPARED view of a null value is NaN (JSON prints it as null), so the stored
+    // field is the honest read of "no core duration value".
+    icon: icon0 ? { name: icon0.name, value: icon0._source?.duration?.value ?? null, expiry: icon0._source?.duration?.expiry ?? null, temporary: icon0.isTemporary === true } : null };
+
+  // An UNINSTALLED implant's switch is inert (table report 2026-11-04): no dose spent, no timer, no card.
+  const [loose] = await actor.createEmbeddedDocuments("Item", [{ name: "__PW__LooseBooster", type: "cyberware",
+    system: { equipped: false, EffectMode: "Activatable", EffectActive: false,
+      CyberWorkType: { Types: ["Characteristic"], Stat: {}, Skill: {}, Checks: {}, ChipSkills: {} },
+      mechConsumable: { enabled: true, doses: 2, durationTurns: "2", note: "loose" } } }]);
+  before = new Set(game.messages.contents.map(m => m.id));
+  await loose.update({ "system.EffectActive": true }); await sleep(1000);
+  out.looseActivate = { doses: loose.system.mechConsumable.doses,
+    markers: (actor.getFlag(SCOPE, "consumableState") ?? []).filter(m => m.itemId === loose.id).length,
+    newCards: game.messages.contents.filter(m => !before.has(m.id)).length };
+  await loose.update({ "system.EffectActive": false }); await sleep(300);
+
+  // The activation card posts on EVERY activation, not only the first (the player's report 2026-11-04): a 3-dose
+  // implant switched on, off and on again states its duration both times and is down to one dose.
+  const [thrice] = await actor.createEmbeddedDocuments("Item", [{ name: "__PW__ThriceBooster", type: "cyberware",
+    system: { equipped: true, EffectMode: "Activatable", EffectActive: false,
+      CyberWorkType: { Types: ["Characteristic"], Stat: {}, Skill: {}, Checks: {}, ChipSkills: {} },
+      mechConsumable: { enabled: true, doses: 3, durationTurns: "2", note: "thrice" } } }]);
+  before = new Set(game.messages.contents.map(m => m.id));
+  await thrice.update({ "system.EffectActive": true }); await sleep(1000);
+  await thrice.update({ "system.EffectActive": false }); await sleep(500);
+  await thrice.update({ "system.EffectActive": true }); await sleep(1000);
+  const thriceCards = game.messages.contents.filter(m => !before.has(m.id) && /__PW__ThriceBooster/.test(m.content ?? ""));
+  out.thrice = { cardsStatingTurns: thriceCards.filter(m => /2 turn/.test(m.content ?? "")).length, doses: thrice.system.mechConsumable.doses };
+  await thrice.update({ "system.EffectActive": false }); await sleep(300);
 
   // Combat is active:true — tear it down in finally so a mid-run throw never leaks an active combat
   // into later keepers' per-turn hooks.
@@ -87,7 +118,8 @@ const r = await p.evaluate(async () => {
   // Round tick: the current combatant's timer counts down; expiry clears the activation state.
   await combat.update({ round: 2, turn: 0 }); await sleep(1500);
   const markerAfter1 = (actor.getFlag(SCOPE, "consumableState") ?? [])[0] ?? null;
-  out.tick1 = { turnsLeft: markerAfter1?.turnsLeft ?? null, stillActive: imp.system.EffectActive };
+  out.tick1 = { turnsLeft: markerAfter1?.turnsLeft ?? null, stillActive: imp.system.EffectActive,
+    iconName: actor.effects.find(e => e.getFlag(SCOPE, "consumableItemId") === imp.id)?.name ?? null };
   before = new Set(game.messages.contents.map(m => m.id));
   await combat.update({ round: 3, turn: 0 }); await sleep(1800);
   msgs = game.messages.contents.filter(m => !before.has(m.id)).map(m => m.content).join("\n");
@@ -98,6 +130,25 @@ const r = await p.evaluate(async () => {
   // Empty counter blocks re-activation (the pre-write gate).
   await imp.update({ "system.EffectActive": true }).catch(() => {}); await sleep(400);
   out.blocked = { stillOff: imp.system.EffectActive === false, doses: imp.system.mechConsumable.doses };
+
+  // The referee's "Reset uses" (table request 2026-11-05): a real Adrenal Booster (corrections apply at the embedded
+  // create: doses 3, dosesMax 3) spends one on activation, then the sheet's reset button restores the printed count.
+  {
+    const abDoc = await game.packs.get("cyberpunk2020.implants").getDocument("EHOfG6zqqaFTHIV8");
+    const [ab] = await actor.createEmbeddedDocuments("Item", [game.items.fromCompendium(abDoc)]);
+    await ab.update({ "system.equipped": true });
+    const dosesMax = ab.system.mechConsumable?.dosesMax ?? null;
+    await ab.update({ "system.EffectActive": true }); await sleep(900);
+    const afterUse = ab.system.mechConsumable.doses;
+    await ab.update({ "system.EffectActive": false }); await sleep(300);
+    await ab.sheet.render(true); await sleep(800);
+    const abRoot = ab.sheet.element instanceof HTMLElement ? ab.sheet.element : ab.sheet.element?.[0];
+    const resetBtn = abRoot?.querySelector(".cp-consumable-reset") ?? null;
+    resetBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await sleep(600);
+    out.reset = { dosesMax, before: afterUse, button: !!resetBtn, after: ab.system.mechConsumable.doses };
+    await ab.sheet.close().catch(() => {});
+  }
 
   // ── (3) Sheet block round-trip + button visibility ────────────────────────
   // Nonzero counter first: the shared number partial renders 0 as an empty input + placeholder.
@@ -139,6 +190,16 @@ const checks = [
   ["e2e: activation spends one unit and stays on", r.activate.doses === 0 && r.activate.active === true],
   ["e2e: activation starts the timer (2 turns, right item)", r.activate.marker?.turnsLeft === 2 && r.activate.marker?.itemId === true],
   ["e2e: use card states the rolled duration", r.activate.cardTurns === true],
+  ["e2e: an UNINSTALLED implant's switch spends nothing, starts no timer and posts no card (installation gate)",
+    r.looseActivate?.doses === 2 && r.looseActivate?.markers === 0 && r.looseActivate?.newCards === 0],
+  ["e2e: the activation card posts on EVERY activation, each stating the duration (on, off, on again → two cards, one dose left)",
+    r.thrice?.cardsStatingTurns === 2 && r.thrice?.doses === 1],
+  ["e2e: the timer icon is the module's clock — named with the turns left, temporary, no stored duration value, a module-named expiry core never fires  [icon=" + JSON.stringify(r.activate.icon) + "]",
+    /2 turn\(s\) left/.test(r.activate.icon?.name ?? "") && (r.activate.icon?.value ?? null) === null
+    && /^cp2020-augmented\./.test(r.activate.icon?.expiry ?? "") && r.activate.icon?.temporary === true],
+  ["e2e: the round tick re-labels the icon with the remaining turns (2 → 1)", /1 turn\(s\) left/.test(r.tick1?.iconName ?? "")],
+  ["reset: the Adrenal Booster's mechanics entry records the printed count as dosesMax (3)", r.reset?.dosesMax === 3],
+  ["reset: the referee's Reset uses button restores the count (2 → 3)", r.reset?.button === true && r.reset?.before === 2 && r.reset?.after === 3],
   ["e2e: begin-combat does NOT tick a running timer (start guard)", r.startGuard.turnsLeft === 2 && r.startGuard.stillActive === true],
   ["e2e: round tick decrements the timer (2 → 1), still on", r.tick1.turnsLeft === 1 && r.tick1.stillActive === true],
   ["e2e: expiry clears the timer flag", r.expiry.flagCleared === true],

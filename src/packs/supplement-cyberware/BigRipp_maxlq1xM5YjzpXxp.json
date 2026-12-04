@@ -24,7 +24,29 @@
     "CyberBodyType": {
       "Type": "Arm"
     },
-    "CyberWorkType": {},
+    "CyberWorkType": {
+      "Type": "Descriptive",
+      "Types": ["Weapon"],
+      "Weapon": {
+        "weaponType": "Melee",
+        "accuracy": 0,
+        "concealability": "",
+        "availability": "",
+        "ammoType": "",
+        "ammoItemId": "",
+        "damage": "2D6",
+        "ap": false,
+        "shotsLeft": 0,
+        "shots": 0,
+        "rof": 1,
+        "reliability": "ST",
+        "range": 1,
+        "attackType": "Melee",
+        "attackSkill": "Melee",
+        "edged": true,
+        "mono": false
+      }
+    },
     "slots": 0,
     "spaces": 0,
     "cwTypeLabel": "",

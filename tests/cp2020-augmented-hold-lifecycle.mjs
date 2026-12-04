@@ -237,6 +237,28 @@ const r = await gm.evaluate(async () => {
       const revOwn = await MA.revertMartialEffect("Hold", victim, holder);
       add("§9 revert: a hold that names the attacker is taken back", flag(victim, "heldBy") === undefined && revOwn.includes("heldBy"), JSON.stringify({ h: flag(victim, "heldBy"), rev: revOwn }));
     }
+    // ── §10 a Throw ends the grapple it follows from (table report 2026-11-04: the grapple flag outlived the throw) ──
+    {
+      await MA.applyMartialHitEffects("Grapple", victim, other); await sleep(300);
+      const grappledFirst = flag(victim, "grappledBy") === other.id;
+      await MA.applyMartialHitEffects("Hold", victim, other); await sleep(300);
+      await victim.setFlag(SCOPE, "chokeState", { formula: "1d6", by: other.id });
+      await MA.applyMartialHitEffects("Throw", victim, other); await sleep(400);
+      add("§10 fixture: the grapple was recorded before the throw", grappledFirst, String(flag(victim, "grappledBy")));
+      add("§10 a successful Throw clears the grapple, the hold and a choke in progress on the thrown figure (one release)",
+        flag(victim, "grappledBy") === undefined && flag(victim, "heldBy") === undefined && flag(victim, "chokeState") === undefined,
+        JSON.stringify({ g: flag(victim, "grappledBy"), h: flag(victim, "heldBy"), c: flag(victim, "chokeState") }));
+      add("§10 the throw still knocks the figure down (prone)", victim.statuses.has("prone"), String(victim.statuses.has("prone")));
+      await victim.toggleStatusEffect("prone", { active: false }).catch(() => {});
+      // Negative: a Sweep is a knockdown too, but it is not the grapple's follow-up — a grapple survives it.
+      await MA.applyMartialHitEffects("Grapple", victim, other); await sleep(300);
+      await MA.applyMartialHitEffects("SweepTrip", victim, other); await sleep(300);
+      add("§10 (negative) a Sweep/Trip leaves a standing grapple in place", flag(victim, "grappledBy") === other.id, String(flag(victim, "grappledBy")));
+      await victim.unsetFlag(SCOPE, "grappledBy").catch(() => {});
+      await victim.toggleStatusEffect("prone", { active: false }).catch(() => {});
+      await victim.toggleStatusEffect("cp-swept", { active: false }).catch(() => {});
+      await other.toggleStatusEffect("cp-sweep-followup", { active: false }).catch(() => {});
+    }
   } catch (e) {
     add("§x run completed without a thrown error", false, e?.stack ?? e?.message ?? String(e));
   } finally {

@@ -124,14 +124,45 @@ async function addTimerIcon(actor, item, turns) {
       .filter(e => e.getFlag?.(SCOPE, "consumableItemId") === item.id)
       .map(e => e.id);
     if (prior.length) await actor.deleteEmbeddedDocuments("ActiveEffect", prior);
+    // ⭐ ONE CLOCK (table report 2026-11-04: the icon vanished at a different moment from the countdown). Core v14
+    // counts an effect temporary when it has a duration value OR an expiry, and expires it from ITS registry on the
+    // expiry event — at turn start, or on any world-time advance when the expiry is blank. So the icon carries no
+    // duration value and a MODULE-NAMED expiry: temporary (the token draws it), yet never core's to expire —
+    // `isExpiryEvent` matches only its own event names, and a named non-core expiry is not satisfied by time. The
+    // turns left are written into its name and refreshed by the module's tick, so the token HUD and the effects
+    // panel answer "how long is left" the way the sheet's status strip does.
     await actor.createEmbeddedDocuments("ActiveEffect", [{
-      name: item.name, img: item.img,
-      duration: { rounds: turns },
+      name: timerIconName(item.name, turns), img: item.img,
+      duration: { value: null, units: "rounds", expiry: TIMER_EXPIRY },
       changes: [], disabled: false, transfer: false,
       flags: { [SCOPE]: { consumableItemId: item.id } }
     }]);
   } catch (err) {
     console.warn(`${SCOPE} | timer icon create failed:`, err);
+  }
+}
+
+/** The module's own expiry name on a timer icon: no core event ever carries it, so only the module's tick ends the icon. */
+export const TIMER_EXPIRY = "cp2020-augmented.consumableTick";
+/** "Name (N turns left)" — the icon's label, refreshed each tick. Pure. */
+export function timerIconName(name, turns) {
+  return localizeParam("ConsumableIconName", { name, turns: Math.max(0, Number(turns) || 0) });
+}
+
+/** Re-label the surviving timers' icons with their remaining turns (GM-side, after the tick's persist). */
+async function refreshTimerIcons(actor, surviving) {
+  if (!mechDocumentAutomationEnabled()) return;
+  try {
+    const updates = [];
+    for (const m of surviving) {
+      const eff = (actor.effects?.contents ?? []).find(e => e.getFlag?.(SCOPE, "consumableItemId") === m.itemId);
+      if (!eff) continue;
+      const name = timerIconName(m.name, m.turnsLeft);
+      if (eff.name !== name) updates.push({ _id: eff.id, name });
+    }
+    if (updates.length) await actor.updateEmbeddedDocuments("ActiveEffect", updates);
+  } catch (err) {
+    console.warn(`${SCOPE} | timer icon refresh failed:`, err);
   }
 }
 
@@ -248,6 +279,8 @@ export async function runConsumableTickOnce(combat) {
   // Drop the expired timers' token icons (and any stray icon whose marker is gone). Outside the queue:
   // an ActiveEffect delete, not a consumableState write — it races no marker persist.
   await pruneTimerIcons(actor, new Set(surviving.map(m => m.itemId)));
+  // The survivors' icons say how many turns are left.
+  await refreshTimerIcons(actor, surviving);
 }
 
 export function registerMechConsumable() {
@@ -279,6 +312,9 @@ export function registerMechConsumable() {
       return;
     }
     if (!activationInChanges(changes)) return;
+    // The switch on an UNINSTALLED implant is inert: no dose spent, no timer, no icon, no card — the base's payload
+    // sum ignores it the same way (actor.js `_getCharacteristicChecksMods` asks `equipped` first).
+    if (item.system?.equipped !== true) return;
     // An un-rationed implant spends nothing on activation (see isUnlimitedUse): no decrement, and no
     // write at all — only the timer, the icon and the card follow the switch-on.
     const unlimited = isUnlimitedUse(item);

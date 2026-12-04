@@ -133,6 +133,13 @@ try {
     await new Promise(r => setTimeout(r, 200));
     out.weaponEquipped = buyer.items.find(i => i.name === "__PW__AcqPistol")?.system?.equipped === true;
 
+    // A bought FIREARM arrives with an EMPTY magazine (table ruling 2026-11-05) while the pack record ships loaded.
+    const rifleDoc = await game.packs.get("cyberpunk2020.rifles").getDocument("TzBQU8QE29sMdWko");   // AKR-20, 30-round magazine
+    await P.buyItem(buyer, rifleDoc, { qty: 1, unitPrice: 10 });
+    await new Promise(r => setTimeout(r, 300));
+    const rifle = buyer.items.find(i => i.name === rifleDoc.name);
+    out.magazine = { sourceLoaded: Number(rifleDoc.system?.shotsLeft) || 0, delivered: rifle ? Number(rifle.system?.shotsLeft) : null, shots: rifle ? Number(rifle.system?.shots) : null };
+
     // NEGATIVE 2 — the helper itself: armor only, and it forces the state regardless of input.
     out.helperArmorTrue = P.clearEquippedOnAcquire({ type: "armor", system: { equipped: true } }).system.equipped === false;
     out.helperArmorMissing = P.clearEquippedOnAcquire({ type: "armor", system: {} }).system.equipped === false;
@@ -178,6 +185,8 @@ try {
   chk("A/sheet: combat panel raises the not-worn notice naming the pieces", /Not worn \(\d+\)/.test(A.noticeText), JSON.stringify(A.noticeText).slice(0, 140));
   chk("A/sheet: a not-worn badge is painted on each unworn row", A.badgeCount >= 3, A.badgeCount);
   chk("A/negative: a bought WEAPON keeps equipped:true", A.weaponEquipped === true, A.weaponEquipped);
+  chk("A: a bought FIREARM arrives with an EMPTY magazine while the pack record ships loaded (shots kept)",
+    (A.magazine?.sourceLoaded ?? 0) > 0 && A.magazine?.delivered === 0 && (A.magazine?.shots ?? 0) > 0, JSON.stringify(A.magazine));
   chk("A/helper: armor with equipped:true → false", A.helperArmorTrue, A.helperArmorTrue);
   chk("A/helper: armor with the field absent → false", A.helperArmorMissing, A.helperArmorMissing);
   chk("A/helper: weapon untouched", A.helperWeaponUntouched, A.helperWeaponUntouched);

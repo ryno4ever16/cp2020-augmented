@@ -139,8 +139,13 @@ try {
       // NEGATIVES — the tier is exactly the ratified 61; nothing outside it was aliased.
       ok('alias scope NEGATIVE: a bore with no registry entry (".40 S&W") is still unresolved',
         L.getCaliberBox(L.normalizeCaliber(".40 S&W")).price === 0, L.normalizeCaliber(".40 S&W"));
-      ok('alias scope NEGATIVE: a gauge spelling outside the ratified tier ("CAL12 MAG") is still unresolved',
-        L.caliberFamily("CAL12 MAG") === "firearm" && L.getCaliberBox(L.normalizeCaliber("CAL12 MAG")).price === 0,
+      // 2026-11-08: "CAL12 MAG" and "CAL12 E" joined the tier (ammo audit Table B3, user ruling 2026-11-05); "23 mm" is the
+      // one gauge spelling still outside it (lint allowlist gaugeOutsideAliasTier).
+      ok('alias scope NEGATIVE: a gauge spelling outside the ratified tier ("23 mm") is still unresolved',
+        L.caliberFamily("23 mm") === "firearm" && L.getCaliberBox(L.normalizeCaliber("23 mm")).price === 0,
+        L.normalizeCaliber("23 mm"));
+      ok('alias scope: the two 12-gauge load spellings the audit attested resolve onto the shotgun entry ("CAL12 MAG" · "CAL12 E")',
+        L.normalizeCaliber("CAL12 MAG") === "00" && L.normalizeCaliber("CAL12 E") === "00" && L.caliberFamily("CAL12 MAG") === "shotgun",
         L.normalizeCaliber("CAL12 MAG"));
       ok('alias NEGATIVE: a gauge alias does not make shotgun ammo loadable into a rifle bore',
         L.caliberMatches("7.62N", "CAL12") === false, L.caliberMatches("7.62N", "CAL12"));

@@ -182,3 +182,45 @@ export function pointInPolygon(px, py, flatPoints) {
 
   return inside;
 }
+
+/**
+ * The four corners of an axis-aligned rectangle — a token's footprint on the canvas — as a flat polygon.
+ * @returns {number[]} [x0,y0, x1,y1, x2,y2, x3,y3]
+ */
+export function rectPolygonPoints(x, y, w, h) {
+  return [x, y, x + w, y, x + w, y + h, x, y + h];
+}
+
+/**
+ * Do two flat polygons overlap? True when a vertex of either lies inside the other or any two edges cross
+ * (a shared edge or corner counts). Pure; convex or concave alike. This is the "any part of the figure's
+ * square is in the pattern" reading of containment (table ruling 2026-11-05) beside `pointInPolygon`'s
+ * centre test.
+ */
+export function polygonsIntersect(a, b) {
+  const n = a.length / 2, m = b.length / 2;
+  if (n < 3 || m < 3) return false;
+  for (let i = 0; i < n; i++) if (pointInPolygon(a[2 * i], a[2 * i + 1], b)) return true;
+  for (let j = 0; j < m; j++) if (pointInPolygon(b[2 * j], b[2 * j + 1], a)) return true;
+  for (let i = 0, ii = n - 1; i < n; ii = i++) {
+    for (let j = 0, jj = m - 1; j < m; jj = j++) {
+      if (_segmentsCross(a[2 * ii], a[2 * ii + 1], a[2 * i], a[2 * i + 1], b[2 * jj], b[2 * jj + 1], b[2 * j], b[2 * j + 1])) return true;
+    }
+  }
+  return false;
+}
+
+const _orient = (ax, ay, bx, by, px, py) => (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+const _onSegment = (ax, ay, bx, by, px, py) =>
+  Math.min(ax, bx) <= px && px <= Math.max(ax, bx) && Math.min(ay, by) <= py && py <= Math.max(ay, by);
+/** Proper crossing of segments AB and CD, or a collinear touch. */
+function _segmentsCross(ax, ay, bx, by, cx, cy, dx, dy) {
+  const d1 = _orient(cx, cy, dx, dy, ax, ay), d2 = _orient(cx, cy, dx, dy, bx, by);
+  const d3 = _orient(ax, ay, bx, by, cx, cy), d4 = _orient(ax, ay, bx, by, dx, dy);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  if (d1 === 0 && _onSegment(cx, cy, dx, dy, ax, ay)) return true;
+  if (d2 === 0 && _onSegment(cx, cy, dx, dy, bx, by)) return true;
+  if (d3 === 0 && _onSegment(ax, ay, bx, by, cx, cy)) return true;
+  if (d4 === 0 && _onSegment(ax, ay, bx, by, dx, dy)) return true;
+  return false;
+}

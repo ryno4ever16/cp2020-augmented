@@ -9,12 +9,12 @@
     <label>{{CPLocal "IpManualActor"}}</label>
     <select name="actor">{{#each actorOptions}}<option value="{{value}}">{{label}}</option>{{/each}}</select>
   </div>
-  {{#unless simple}}
+  {{!-- The destination: a skill's own bank, or the general pool — offered in BOTH modes (table request 2026-11-05:
+       pooled and per-skill awards were never available together). The dialog fills the skills per actor. --}}
   <div class="form-group">
     <label>{{CPLocal "IpManualSkill"}}</label>
-    <select name="skill"></select>
+    <select name="skill"><option value="__pool__">{{CPLocal "IpManualPool"}}</option></select>
   </div>
-  {{/unless}}
   <div class="form-group">
     <label>{{CPLocal "IpManualAmount"}}</label>
     <input type="number" name="amount" value="1" min="1"/>
