@@ -125,7 +125,7 @@ const OPEN_DAMAGE = {
     "3d6 + special", "3d6*", "4D6 (00)", "4D6 (micromissile)", "4d6+3 (.454)",
     "Blind", "Chemical", "Deaf", "Drugs", "EMP Effect", "Entangle",
     "Gas", "Net", "Special", "Special (1D6 splatballs)",
-    "Stun", "Stun (.45 LVD)", "Stun (beanbag)", "Stun -3", "Tangle (15mm)", "Varies",
+    "Tangle (15mm)", "Varies",
     "Varies (12mm)", "Varies (13mm)", "Varies (25mm)", "Varies (25mm HP)", "Varies (25mm/10ga)", "Varies (30mm)",
     "Varies (40mm)", "d6/2+2x1d6/3",
   ],
@@ -143,6 +143,11 @@ const OPEN_DAMAGE = {
    * `descriptive`. Not rot: the word IS the model. CLOSES WHEN: the non-dice damage model is decided
    * (same decision as descriptive — these would become the effect tag). */
   wordWarheads2026_10: ["EMP", "Stench"],
+  /* The stun weapons modelled 2026-12-23 (4bea7f1) — 5 strings / 9 items: a damage that reads "Stun", "Stun -N" or
+   * "Stun -N (bore)" is the WORD the stun rule reads (combat/stun-weapons.js stunRuleOf — a zero-damage hit that
+   * asks the save the book prints at the printed modifier; the beanbag asks a Body check), exactly as the word
+   * warheads above are. Not rot: the word IS the model. CLOSES WHEN: the non-dice damage model is decided. */
+  stunWords2026_12: ["Stun", "Stun -1", "Stun -2", "Stun -1 (.45 LVD)", "Stun (beanbag)"],
   /* Surfaced at the 1.2.0 gate (2026-08-28) by the first full-tree compile since 2026-07-17 — the
    * books' own non-dice damage entries on July-era imports, same class as `descriptive` above
    * (faithful transcriptions, not typos). The annotated-FORMULA siblings found beside them
