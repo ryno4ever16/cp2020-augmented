@@ -19,6 +19,8 @@
     <span class="cp-cat-price">{{#if r.unpriced}}<span class="cp-price-gm" title="{{localize "CYBERPUNK.ShopPriceUnsetHint"}}">{{localize "CYBERPUNK.ShopPriceUnset"}}</span>{{else if r.curated}}<b>{{r.eff}}</b>eb{{else}}<b>{{r.cost}}</b>eb{{#if r.priceRange}} <span class="cp-price-range" title="{{CPLocal "ShopPriceRangeTip" min=r.priceRange.min max=r.priceRange.max}}">({{r.priceRange.min}}–{{r.priceRange.max}})</span>{{/if}}{{/if}}</span>
 
     {{#if @root.isBuild}}
+        {{!-- An ammunition row stocks the caliber AT A LOAD: the picker names which box the ＋ puts on the shelf. --}}
+        {{#if r.ammo}}<select class="cp-catalog-ammo-load" title="{{localize "CYBERPUNK.AmmoModifier"}}">{{#each r.loads}}<option value="{{this.id}}">{{this.label}}</option>{{/each}}</select>{{/if}}
         {{#if r.inShop}}<span class="cp-inshop-mark" title="{{localize "CYBERPUNK.ShopInShop"}}">✓</span>
         {{else}}<button type="button" class="cp-shop-add" title="{{localize "CYBERPUNK.ShopAdd"}}">＋</button>{{/if}}
     {{else}}

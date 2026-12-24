@@ -17,7 +17,7 @@ import { isPrimaryGMSession } from "../gm-session-primary.js";
 import {
   getShop, getShops, listShops, shopsVisibleTo, createShop, updateShop, deleteShop, duplicateShop,
   addShopItem, addShopItems, removeShopItem, clearShopItems, setShopItem, setAllShopStock, decrementShopStock,
-  normalizeShopItem, effectivePrice
+  normalizeShopItem, effectivePrice, ammoStockKey, parseAmmoStockKey
 } from "./shops.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -429,6 +429,8 @@ function indexByKey(all) { const m = new Map(); for (const it of all) m.set(it.k
  *  _ammoCatalogRows). Module scope, so every window shares one build per session. */
 let _ammoRowsCache = null;
 let _ammoRowsSig = null;
+/** The load a generated ammunition row's picker shows (catalog-rows.hbs .cp-catalog-ammo-load); standard when it has none. */
+const pickedLoadOf = (rowEl) => rowEl?.querySelector(".cp-catalog-ammo-load")?.value ?? "standard";
 export function clearAmmoCatalogRowsCache() { _ammoRowsCache = null; _ammoRowsSig = null; }
 
 /** The buyer strip's own template — rendered whole by the initial render and again, alone, whenever
@@ -712,8 +714,27 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     // is not in it. Re-resolve against the live override map so the shelf shows that price at once.
     const overrides = getShopPriceOverrides();
     return Object.keys(def.items).map(sk => {
-      const idx = idxMap.get(sk);
       const e = normalizeShopItem(def.items[sk]);
+      // An AMMUNITION line (shops.js ammoStockKey): a caliber × load box the catalog generates rather than a record —
+      // its row is built here from the registry, priced at the box price unless the shop prices it.
+      const am = parseAmmoStockKey(sk);
+      if (am) {
+        const cal = getCalibers()[am.caliber];
+        const mod = AMMO_MODIFIERS[am.modifier];
+        const available = !!cal && !!mod && modifierAppliesToCaliber(am.modifier, am.caliber);
+        const catalogCost = available ? getAmmoBoxPrice(am.caliber, am.modifier) : 0;
+        const eff = available ? effectivePrice(def, sk, catalogCost) : null;
+        return {
+          sourceKey: sk, packId: "", itemId: "", available, ammoStock: am,
+          name: available ? `${cal.label ?? am.caliber} — ${mod.label ?? am.modifier}` : game.i18n.localize("CYBERPUNK.ShopItemUnavailable"),
+          img: "modules/cp2020-augmented/img/weapon-icon.svg",
+          category: "Ammo", sub: "", supplement: "", boxSize: available ? (Number(getCaliberBox(am.caliber).box) || 1) : 0,
+          catalogCost, override: e.price, unlimited: e.unlimited, qty: e.qty,
+          stockLabel: game.i18n.format("CYBERPUNK.ShopStockCount", { n: e.qty }),
+          eff, unpriced: eff === null, soldOut: !e.unlimited && e.qty <= 0
+        };
+      }
+      const idx = idxMap.get(sk);
       const [packId, itemId] = splitSourceKey(sk);
       const catalogCost = idx ? idx.cost : 0;
       const pr = idx ? resolveCatalogPrice(idx.unpriced ? 0 : idx.cost, itemId, overrides, { preferOverride: !!idx.priceRange }) : null;
@@ -960,7 +981,9 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!def) return { missing: true, showSearch: false };
     const idxMap = indexByKey(all);
     const vendor = this._vendorRows(def, idxMap);
-    const rows = this._filterRows(all, { isGM, cfg, search }).map(it => ({ ...it, inShop: !!def.items[it.key] }));
+    // The builder lists the generated ammunition rows beside the records: a shop stocks a caliber at a load from them
+    // (shops.js ammoStockKey), so they must be here to be added. (The catalog view has always listed them.)
+    const rows = this._filterRows([...all, ...this._ammoCatalogRows()].sort((a, b) => a.name.localeCompare(b.name)), { isGM, cfg, search }).map(it => ({ ...it, inShop: !!it.key && !!def.items[it.key] }));
     const letters = [];
     if (search) this._greedySort(rows, search);
     else this._assignLetters(rows, true, letters);
@@ -1114,6 +1137,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _openItemSheet(rowEl) {
     if (rowEl.dataset.ammoCaliber) return;   // generated ammo rows have no compendium sheet to open
+    if (parseAmmoStockKey(rowEl.dataset.sourceKey)) return;   // nor does an ammunition line on a shelf
     let { packId, itemId } = rowEl.dataset;
     if ((!packId || !itemId) && rowEl.dataset.sourceKey) [packId, itemId] = splitSourceKey(rowEl.dataset.sourceKey);
     if (!packId || !itemId) return;
@@ -1397,7 +1421,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
         const rowEl = button.closest("[data-ammo-caliber], [data-item-id], [data-source-key]"); if (!rowEl) return;
         const qty = qtyOf(rowEl);
         // Ammo rows: box pricing via the selected load. qty = number of boxes.
-        if (rowEl.dataset.ammoCaliber) { await this._buyAmmo(rowEl.dataset.ammoCaliber, rowEl.querySelector(".cp-catalog-ammo-load")?.value ?? "standard", qty); this.render(); return; }
+        if (rowEl.dataset.ammoCaliber) { await this._buyAmmo(rowEl.dataset.ammoCaliber, pickedLoadOf(rowEl), qty); this.render(); return; }
         // Storefront items use the GM-set style (handled in _shopBuy); the open catalog lets the buyer pick.
         if (this.view === "storefront" && rowEl.dataset.curated === "1") await this._shopBuy(rowEl.dataset.sourceKey, { qty });
         else await this._directBuy(rowEl.dataset.packId, rowEl.dataset.itemId, { qty });
@@ -1411,7 +1435,14 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     // they stay wired by _activateBuildControls, which a repaint never disturbs).
     if (this.view === "build" && isGM && this.shopId) {
       const id = this.shopId;
-      root.querySelectorAll(".cp-list-items .cp-shop-add").forEach(btn => btn.addEventListener("click", async (ev) => { ev.preventDefault(); const rowEl = ev.currentTarget.closest("[data-source-key]"); if (rowEl) { await addShopItem(id, rowEl.dataset.sourceKey); this.render(); } }));
+      root.querySelectorAll(".cp-list-items .cp-shop-add").forEach(btn => btn.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+        const rowEl = ev.currentTarget.closest("[data-source-key]"); if (!rowEl) return;
+        // A generated ammunition row has no record key: its Add stocks the caliber AT THE LOAD the row's picker shows
+        // (shops.js ammoStockKey). Every other row stocks its record.
+        const sk = rowEl.dataset.ammoCaliber ? ammoStockKey(rowEl.dataset.ammoCaliber, pickedLoadOf(rowEl)) : rowEl.dataset.sourceKey;
+        if (sk) { await addShopItem(id, sk); this.render(); }
+      }));
     }
 
     this._activateCatalogShopAdd(root, isGM);
@@ -1636,7 +1667,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       row.classList.add("cp-buy-draggable");
       row.addEventListener("dragstart", (ev) => start(ev, { ammo: {
         caliber: row.dataset.ammoCaliber,
-        modifier: row.querySelector(".cp-catalog-ammo-load")?.value ?? "standard",
+        modifier: pickedLoadOf(row),
         boxes: Math.max(1, parseInt(row.querySelector(".cp-catalog-qty")?.value, 10) || 1),
       } }));
     });
@@ -1979,7 +2010,8 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     // Drag a catalog row into the vendor tray (in addition to ＋Add).
     root.querySelectorAll(".cp-catalog-list .cp-catalog-row[data-source-key]").forEach(row => {
       row.setAttribute("draggable", "true");
-      row.addEventListener("dragstart", (ev) => { ev.dataTransfer?.setData("text/cp-sourcekey", row.dataset.sourceKey); });
+      // An ammunition row carries no record key: the drag carries the caliber at the load its picker shows.
+      row.addEventListener("dragstart", (ev) => { const sk = row.dataset.ammoCaliber ? ammoStockKey(row.dataset.ammoCaliber, pickedLoadOf(row)) : row.dataset.sourceKey; if (sk) ev.dataTransfer?.setData("text/cp-sourcekey", sk); });
     });
     const tray = root.querySelector(".cp-vendor-tray");
     if (tray) {
@@ -2123,6 +2155,18 @@ export async function purchaseShopItem(buyer, shopId, sourceKey, { qty } = {}) {
   // would never move (silent oversell). Refuse the buy BEFORE charging — mirror the unpriced-buy refusal.
   // Unlimited-stock items have no decrement to drop and stay buyable.
   if (!e.unlimited && !game.user.isGM && !game.users.activeGM) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopNoGmForStock")); return; }
+  // An AMMUNITION line: the box engine (buy-ammo.js) at the shelf's price, then the shelf is debited in boxes.
+  const am = parseAmmoStockKey(sourceKey);
+  if (am) {
+    if (!getCalibers()[am.caliber] || !modifierAppliesToCaliber(am.modifier, am.caliber)) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopItemUnavailable")); return; }
+    const unitPrice = effectivePrice(def, sourceKey, getAmmoBoxPrice(am.caliber, am.modifier));
+    const ok = await purchaseAmmo(buyer, { caliber: am.caliber, modifier: am.modifier, boxes: n, unitPrice });
+    if (ok !== false && !e.unlimited && !isShopSetupMode()) {
+      if (game.user.isGM) await decrementShopStock(def.id, sourceKey, n, { buyerName: buyer?.name ?? "" });
+      else if (game.users.activeGM) game.socket.emit("module.cp2020-augmented", { type: "shopBuyRelay", shopId: def.id, sourceKey, qty: n, buyerName: buyer?.name ?? "" });
+    }
+    return;
+  }
   const [packId, itemId] = splitSourceKey(sourceKey);
   const doc = await resolveSourceDoc(packId, itemId);
   if (!doc) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopItemUnavailable")); return; }
@@ -2331,6 +2375,14 @@ export async function purchaseByDrop(buyer, { sourceKey, shopId = null, ammo = n
   if (!shoppingEnabled() || !buyer) return;
   if (ammo) return purchaseAmmoByDrop(buyer, ammo);
   if (!sourceKey) return;
+  // An ammunition line dragged off a shelf: the box confirm at the shelf's price, then the shelf buy (which debits).
+  const am = parseAmmoStockKey(sourceKey);
+  if (am) {
+    const def = shopId ? getShop(shopId) : null;
+    if (!def) return;
+    if (def.open === false && !game.user.isGM) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopClosed")); return; }
+    return purchaseAmmoByDrop(buyer, { caliber: am.caliber, modifier: am.modifier, boxes: 1, shopId: def.id, sourceKey });
+  }
   const [packId, itemId] = splitSourceKey(sourceKey);
   const doc = await resolveSourceDoc(packId, itemId);
   if (!doc) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopItemUnavailable")); return; }
@@ -2386,7 +2438,7 @@ export async function purchaseByDrop(buyer, { sourceKey, shopId = null, ammo = n
  * onto a matching ammo item are one code path whichever gesture was used. The gate and the
  * caliber/load fit are checked before the confirm so a purchase that cannot happen never asks first.
  */
-async function purchaseAmmoByDrop(buyer, { caliber, modifier = "standard", boxes = 1 } = {}) {
+async function purchaseAmmoByDrop(buyer, { caliber, modifier = "standard", boxes = 1, shopId = null, sourceKey = null } = {}) {
   const cal = getCalibers()[caliber];
   if (!cal || !modifierAppliesToCaliber(modifier, caliber)) {
     ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopItemUnavailable"));
@@ -2396,13 +2448,17 @@ async function purchaseAmmoByDrop(buyer, { caliber, modifier = "standard", boxes
   if (!gate.ok) { ui.notifications?.warn(gate.reason); return; }
   // The created item's own (English) name — a stored document name is data, not a render label.
   const name = `${cal.label ?? caliber} ${AMMO_MODIFIERS[modifier]?.label ?? modifier}`;
+  // Off a shelf, the confirm quotes the shelf's price and the buy debits the shelf; off the catalog, the box price.
+  const def = shopId ? getShop(shopId) : null;
+  const shelfPrice = def && sourceKey ? effectivePrice(def, sourceKey, getAmmoBoxPrice(caliber, modifier)) : null;
   const qty = await confirmPurchaseDialog({
     name, buyerName: buyer.name, isService: false, allowQty: true,
-    unitPrice: getAmmoBoxPrice(caliber, modifier), free: isShopSetupMode(),   // setup mode waives the bill
+    unitPrice: shelfPrice ?? getAmmoBoxPrice(caliber, modifier), free: isShopSetupMode(),   // setup mode waives the bill
     ammoRounds: Number(getCaliberBox(caliber).box) || 1,
     qty: Math.max(1, Math.floor(Number(boxes) || 1)),
   });
   if (qty == null) return;
+  if (def && sourceKey) { await purchaseShopItem(buyer, def.id, sourceKey, { qty }); return; }
   await purchaseAmmo(buyer, { caliber, modifier, boxes: qty });
 }
 

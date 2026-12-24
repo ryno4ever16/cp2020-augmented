@@ -268,7 +268,7 @@ const MANIFEST = [
   ["module/shop/catalog.js:1272", "_activateRowControls", "shop-catalog", "click", ".cp-catalog-buy", "", null, null],
   ["module/shop/catalog.js:1272", "_activateRowControls", "shop-catalog", "click", "[data-ammo-caliber], [data-item-id], [data-source-key]", "ammoCaliber,curated,itemId,packId,sourceKey", null, "ANY:ammoCaliber,itemId,sourceKey"],
   ["module/shop/catalog.js:1298", "_activateRowControls", "shop-catalog", "click", ".cp-list-items .cp-shop-add", "", "the ＋ add-to-shop control paints only under the build view's {{#if @root.isBuild}} branch — the catalog view paints Buy in its place", null],
-  ["module/shop/catalog.js:1298", "_activateRowControls", "shop-catalog", "click", "[data-source-key]", "sourceKey", null, null],
+  ["module/shop/catalog.js:1440", "_activateRowControls", "shop-catalog", "click", "[data-source-key]", "ammoCaliber,sourceKey", null, "ANY:ammoCaliber,sourceKey"],
   ["module/shop/catalog.js:1471", "_activateEyePaint", "shop-catalog", "pointerdown", ".cp-book-eye", "", null, null],
   ["module/shop/catalog.js:1471", "_activateEyePaint", "shop-catalog", "pointerdown", ".cp-src-toggle", "", null, null],
   ["module/shop/catalog.js:1479", "_activateEyePaint", "shop-catalog", "pointermove", ".cp-book-eye", "", null, null],

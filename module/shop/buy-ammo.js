@@ -65,7 +65,7 @@ export function ammoModifierSystemFields(modifierId) {
  * @param {{caliber:string, modifier?:string, boxes?:number}} opts
  * @returns {Promise<boolean>} true on success
  */
-export async function purchaseAmmo(actor, { caliber, modifier = "standard", boxes = 1 } = {}) {
+export async function purchaseAmmo(actor, { caliber, modifier = "standard", boxes = 1, unitPrice: shopUnitPrice = null } = {}) {
   if (!actor) { ui.notifications.warn(localize("AmmoBuyNoActor")); return false; }
   caliber = String(caliber ?? "").trim();
   if (!caliber) { ui.notifications.warn(localize("AmmoBuyNoCaliber")); return false; }
@@ -85,7 +85,8 @@ export async function purchaseAmmo(actor, { caliber, modifier = "standard", boxe
 
   const n = Math.max(1, Math.floor(Number(boxes) || 1));
   const box = getCaliberBox(caliber);
-  const unitPrice = getAmmoBoxPrice(caliber, modifier);
+  // A curated shop prices its own shelf (shops.js effectivePrice); the catalog's box price otherwise.
+  const unitPrice = (shopUnitPrice !== null && Number.isFinite(Number(shopUnitPrice))) ? Math.max(0, Math.round(Number(shopUnitPrice))) : getAmmoBoxPrice(caliber, modifier);
   // GM setup mode: the rounds are real and the load is honoured; only the bill is waived
   // (module/shop/setup-mode.js).
   const totalCost = isShopSetupMode() ? 0 : unitPrice * n;

@@ -11,7 +11,8 @@
  *   fullSearch:  boolean,                 // players may browse the whole catalog (curated = featured)
  *   discountPct: number,                  // 0..100 shop-wide discount the GM can nudge live
  *   publishedTo: "all" | string[],        // which players see it when open (default "all")
- *   items: { [sourceKey]: ShopItem }      // sourceKey = "packId.itemId"
+ *   items: { [sourceKey]: ShopItem }      // sourceKey = "packId.itemId", "Item.<id>" (a world item), or an
+ *                                         // AMMUNITION key "ammo:<caliber>:<load>" (a caliber × load box — see below)
  * }
  * ShopItem = { price: number|null, unlimited: boolean, qty: number, style: string|null }
  *   style = LEGACY (the clothing style tier, retired 2026-12-23 — clothing is priced as printed); kept on read, never applied.
@@ -19,6 +20,24 @@
 
 const SCOPE = "cp2020-augmented";
 const KEY = "shops";
+
+/**
+ * AMMUNITION ON A SHELF (community report 2026-12-16: ".22 ammo can't be placed in a custom shop like a guy has a few
+ * boxes in the gun store"). Bullets are generated catalog rows — a caliber × load matrix, not documents — so they
+ * had no key to stock. A stock entry may now be an ammunition box: "ammo:<caliber>:<load>", one box of that caliber
+ * loaded that way, priced at the catalog's box price unless the shop prices it, counted in boxes like any other line.
+ */
+export const AMMO_STOCK_PREFIX = "ammo:";
+export function ammoStockKey(caliber, modifier = "standard") { return `${AMMO_STOCK_PREFIX}${String(caliber ?? "").trim()}:${String(modifier ?? "standard").trim() || "standard"}`; }
+/** The caliber and load an ammunition stock key names, or null for any other key. PURE. */
+export function parseAmmoStockKey(sourceKey) {
+  const sk = String(sourceKey ?? "");
+  if (!sk.startsWith(AMMO_STOCK_PREFIX)) return null;
+  const rest = sk.slice(AMMO_STOCK_PREFIX.length);
+  const cut = rest.lastIndexOf(":");
+  if (cut <= 0) return null;
+  return { caliber: rest.slice(0, cut), modifier: rest.slice(cut + 1) || "standard" };
+}
 
 /** Default fields merged onto any ShopDef read (forward-compatible if the shape grows). */
 function _normalizeDef(id, raw) {
@@ -215,6 +234,8 @@ export async function decrementShopStock(id, sourceKey, by = 1, { buyerName = ""
     // "packId.itemId" storage key (packId itself contains dots — split on the LAST one).
     let name = sourceKey;
     try {
+      const am = parseAmmoStockKey(sourceKey);
+      if (am) name = `${am.caliber} ${am.modifier}`;
       const cut = sourceKey.lastIndexOf(".");
       const pack = game.packs.get(sourceKey.slice(0, cut));
       const itemId = sourceKey.slice(cut + 1);
