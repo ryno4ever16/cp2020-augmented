@@ -212,6 +212,13 @@
 .cp-cat-count, .cp-book-count { flex: 0 0 auto; margin-left: 5px; font-size: 0.82em; opacity: 0.6; font-variant-numeric: tabular-nums; }
 .cp-cat-chip.active .cp-cat-count, .cp-book-chip.active .cp-book-count { opacity: 0.85; }
 .cp-cat-name, .cp-book-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* ── THE BOOK'S WEAPON LINE (weapon-stat-line.js) ───────────────────────────────────────────────────────
+   Beside the name on a Combat tab fire row and after the type on the weapon sheet's strip: small, one line,
+   ellipsized when the row is narrow (the whole words ride the title). The wrap is the row's one shrinker so the
+   name keeps its room: flex 0 1 auto + min-width 0 (the install-picker idiom). */
+.cp-weapon-statline-wrap { flex: 0 1 auto; min-width: 0; max-width: 62%; display: flex; justify-content: flex-end; }
+.cp-weapon-statline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8em; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.cp-item-weapon .summary .cp-weapon-statline { display: inline; font-size: 0.9em; opacity: 0.9; margin-left: 4px; }
 .cp-catalog .cp-drawer-opts { padding-bottom: 2px; }
 
 /* The drawer body and the books section: layout only — their colours are the rails' own, unchanged.

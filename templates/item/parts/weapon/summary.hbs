@@ -1,3 +1,5 @@
-{{#with data ~}}
+{{!-- The strip under the weapon's name: its type and attack type, then the book's one-line statement (WA · damage ·
+      ammunition · shots · ROF · reliability · range) with the whole words on hover — weapon-stat-line.js. --}}
+{{#with system ~}}
     {{weaponType}}{{#if attackType}} ({{attackType}}){{/if}}
-{{~/with}}
+{{~/with}} <span class="cp-weapon-statline" title="{{cpWeaponStatTitle item}}">{{cpWeaponStatLine item}}</span>

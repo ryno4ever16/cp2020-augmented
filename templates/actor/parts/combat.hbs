@@ -131,13 +131,12 @@
             {{#unless (equals weapon.system.attackType @root.MARTIAL_ATTACK_TYPE)}}
             <div class="fire-weapon field action" data-item-id="{{weapon.id}}">
             <div class="no-action field-image item-edit" style="background-image: url({{weapon.img}})" data-item-id="{{weapon.id}}"></div>
-            <label class="name">{{weapon.name}}</label>
-            <span class="flex-pad"></span>
-            <span>
-                {{#with weapon.system}}
-                <div class="field-label inactive">{{#if attackType}}{{attackType}}{{else}}{{weaponType}}{{/if}}</div>
-                {{/with}}
-            </span>
+            {{!-- The book's statement UNDER the name (weapon-stat-line.js): attack type, then WA · damage · ammunition ·
+                  shots · ROF · reliability · range, the whole words on hover. Stacked, so a narrow sheet clips nothing. --}}
+            <div class="cp-weapon-rowtext">
+                <label class="name">{{weapon.name}}</label>
+                <div class="field-label inactive cp-weapon-statline" title="{{cpWeaponStatTitle weapon}}">{{#with weapon.system}}{{#if attackType}}{{attackType}}{{else}}{{weaponType}}{{/if}}{{/with}} · {{cpWeaponStatLine weapon}}</div>
+            </div>
             </div>
             {{/unless}}
         {{/each}}
@@ -149,13 +148,10 @@
                 {{#unless (equals cyber.system.CyberWorkType.Weapon.attackType @root.MARTIAL_ATTACK_TYPE)}}
                 <div class="fire-weapon field action" data-item-id="{{cyber.id}}">
                     <div class="no-action field-image item-edit" style="background-image: url({{cyber.img}})" data-item-id="{{cyber.id}}"></div>
-                    <label class="name">{{cyber.name}}</label>
-                    <span class="flex-pad"></span>
-                    <span>
-                    {{#with cyber.system.CyberWorkType.Weapon}}
-                    <div class="field-label inactive">{{#if attackType}}{{attackType}}{{else}}{{weaponType}}{{/if}}</div>
-                    {{/with}}
-                    </span>
+                    <div class="cp-weapon-rowtext">
+                        <label class="name">{{cyber.name}}</label>
+                        <div class="field-label inactive cp-weapon-statline" title="{{cpWeaponStatTitle cyber}}">{{#with cyber.system.CyberWorkType.Weapon}}{{#if attackType}}{{attackType}}{{else}}{{weaponType}}{{/if}}{{/with}} · {{cpWeaponStatLine cyber}}</div>
+                    </div>
                 </div>
                 {{/unless}}
             {{/if}}

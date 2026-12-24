@@ -174,6 +174,10 @@ figure the corridor overlaps and counts them, and each one's square is outlined.
 placed pattern is resolved by: any part of a figure's square inside the strip counts (Core p.108: 1 m wide at
 close range, 2 m at medium, 3 m at long). Nothing about the rule changed; the question is answered before the click.
 
+**The weapon line.** A weapon's sheet strip and its Combat tab row print the book's one-line statement in the
+book's order — WA · damage · (ammunition) · loaded/shots · ROF (single/full where both are printed) · ST/VR/UR ·
+range — with the whole words and the ammunition's registry name on hover.
+
 On by default; one master switch (*Display: Weapon-Fire Effects*). Sounds ride each player's own
 interface-volume slider. Ammo loads that would visibly differ, do; blood is a separate opt-in
 world setting, off by default.
