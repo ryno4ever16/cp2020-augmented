@@ -213,11 +213,13 @@
 .cp-cat-chip.active .cp-cat-count, .cp-book-chip.active .cp-book-count { opacity: 0.85; }
 .cp-cat-name, .cp-book-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* ── THE BOOK'S WEAPON LINE (weapon-stat-line.js) ───────────────────────────────────────────────────────
-   Beside the name on a Combat tab fire row and after the type on the weapon sheet's strip: small, one line,
-   ellipsized when the row is narrow (the whole words ride the title). The wrap is the row's one shrinker so the
-   name keeps its room: flex 0 1 auto + min-width 0 (the install-picker idiom). */
-.cp-weapon-statline-wrap { flex: 0 1 auto; min-width: 0; max-width: 62%; display: flex; justify-content: flex-end; }
-.cp-weapon-statline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8em; opacity: 0.85; font-variant-numeric: tabular-nums; }
+   Under the name on a Combat tab fire row (the row stacks name and line, so neither clips at the sheet's default
+   width) and after the type on the weapon sheet's strip: small, one line, ellipsized when the row is narrow (the
+   whole words ride the title). The text block is the row's one shrinker: flex 1 1 auto + min-width 0. */
+.combat-tab .fire-weapon.field { height: auto; align-items: center; }
+.cp-weapon-rowtext { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cp-weapon-rowtext > .name { width: auto; }
+.cp-weapon-statline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8em; opacity: 0.85; font-variant-numeric: tabular-nums; text-align: left; }
 .cp-item-weapon .summary .cp-weapon-statline { display: inline; font-size: 0.9em; opacity: 0.9; margin-left: 4px; }
 .cp-catalog .cp-drawer-opts { padding-bottom: 2px; }
 
