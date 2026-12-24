@@ -378,7 +378,9 @@ async function buildCatalogIndex() {
  * An unarmed technique is left out too: it is something a character does, not something a shop sells.
  */
 function browsable(all) {
-  return all.filter(it => !it.duplicateOf && catalogPackEnabled(it.packId) && !isUnarmedTechnique(it));
+  // A generated row (the ammunition shelf: a caliber × load matrix, no document) belongs to no compendium, so the
+  // pack filter has nothing to say about it. Asking the filter about a missing pack id hid the whole shelf.
+  return all.filter(it => !it.duplicateOf && (!it.packId || catalogPackEnabled(it.packId)) && !isUnarmedTechnique(it));
 }
 
 /** Is this index row an unarmed technique? The base melee pack files Strike and Kick as weapons with the
