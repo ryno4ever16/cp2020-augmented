@@ -169,6 +169,11 @@ shop applies no separate style multiplier.
 
 ## 6. Weapon & ammo effects (stub — see FX-RAIL for the full visual reference)
 
+**Aiming a shotgun pattern.** While the pattern is being aimed, a second line under the readout names every
+figure the corridor overlaps and counts them, and each one's square is outlined. It uses the same test the
+placed pattern is resolved by: any part of a figure's square inside the strip counts (Core p.108: 1 m wide at
+close range, 2 m at medium, 3 m at long). Nothing about the rule changed; the question is answered before the click.
+
 On by default; one master switch (*Display: Weapon-Fire Effects*). Sounds ride each player's own
 interface-volume slider. Ammo loads that would visibly differ, do; blood is a separate opt-in
 world setting, off by default.

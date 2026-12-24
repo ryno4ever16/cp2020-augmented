@@ -1989,6 +1989,22 @@ body.cp-carolingian .cyberpunk .cp-unworn-armor-notice {
   text-shadow: 0 1px 2px #000;
 }
 
+/* The victims line under the pattern readout (spread-placement.js): the same box, quieter, a touch smaller. */
+.cp-spread-preview-victims {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: #ffe4c4;
+  background: rgba(20, 10, 6, 0.82);
+  border: 1px solid #e2521d;
+  border-top-width: 0;
+  border-radius: 0 0 3px 3px;
+  text-shadow: 0 1px 2px #000;
+}
+
 .cp-supp-preview-readout {
   position: fixed;
   z-index: 10000;

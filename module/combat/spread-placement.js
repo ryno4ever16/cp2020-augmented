@@ -49,6 +49,7 @@
  */
 
 import { rayPolygonShape } from "./area-geometry.js";
+import { tokensOverlappingPolygons } from "./area-shapes.js";
 import { metersToPixels, pixelsToMeters } from "../vehicle/vehicle-grid.js";
 import { spreadBandSpec, spreadBandDamage } from "../lookups.js";
 import { SPREAD_ZONE_LOOK } from "./spread-zone-look.js";
@@ -75,6 +76,24 @@ export const SPREAD_MIN_WIDTH_M = 1;
  * `SPREAD_ZONE_LOOK.fillAlpha` to make the two identical.
  */
 export const SPREAD_PREVIEW_FILL_ALPHA = 0.18;
+
+/** The figures the live corridor overlaps right now, by token id — what the victims line names (empty when nothing
+ *  is being aimed). The SAME footprint test the planted pattern is resolved by (area-shapes.js), asked of the ghost. */
+let _caught = [];
+export function spreadPreviewCaughtIds() { return [..._caught]; }
+
+/** Outline each caught figure's square on the ghost's own graphics, tolerant of both PIXI APIs like _drawCorridor. */
+function _drawCatches(g, rects, lineColor) {
+  for (const r of rects) {
+    if (typeof g.lineStyle === "function" && typeof g.drawRect === "function") {
+      g.lineStyle(Math.max(2, SPREAD_ZONE_LOOK.outlineWidth), lineColor, 1);
+      g.drawRect(r.x, r.y, r.width, r.height);
+    } else {
+      g.rect(r.x, r.y, r.width, r.height);
+      g.stroke({ width: Math.max(2, SPREAD_ZONE_LOOK.outlineWidth), color: lineColor, alpha: 1 });
+    }
+  }
+}
 
 /** The one live preview (only ever one at a time). Null when nothing is being aimed. */
 let _active = null;
@@ -204,6 +223,12 @@ export async function armSpreadPreview({ shooterToken, weaponName = "", widths =
   const readout = document.createElement("div");
   readout.className = "cp-spread-preview-readout";
   document.body.appendChild(readout);
+  // THE VICTIMS LINE (table report 2026-12-14: "will this hit two?" had no answer on screen). A second element under
+  // the readout names every figure the corridor overlaps as it is aimed, by the same test that resolves the shot.
+  const victims = document.createElement("div");
+  victims.className = "cp-spread-preview-victims";
+  document.body.appendChild(victims);
+  const shooterId = shooterToken.id ?? shooterDoc?.id ?? null;
 
   const fillColor = Number(foundry.utils.Color.from(SPREAD_ZONE_LOOK.fillColor));
   const lineColor = Number(foundry.utils.Color.from(SPREAD_ZONE_LOOK.outlineColor));
@@ -244,6 +269,14 @@ export async function armSpreadPreview({ shooterToken, weaponName = "", widths =
     const shape = rayPolygonShape(origin.x, origin.y, state.angleDeg,
       metersToPixels(scene, spec.distM), metersToPixels(scene, spec.widthM));
     _drawCorridor(graphics, shape.points, fillColor, lineColor);
+    // Who is inside, right now: every other figure on the scene whose square the strip overlaps — never the shooter.
+    const candidates = (canvas?.tokens?.placeables ?? []).filter(t => t.id !== shooterId && !!t.actor);
+    const caught = tokensOverlappingPolygons([shape.points], candidates, scene);
+    _caught = caught.map(t => t.id);
+    _drawCatches(graphics, caught.map(t => t.bounds ?? { x: t.x, y: t.y, width: t.w, height: t.h }), lineColor);
+    victims.textContent = caught.length
+      ? localizeParam("SpreadPreviewCaught", { count: caught.length, names: caught.map(t => t.name ?? t.document?.name ?? "").join(", ") })
+      : localize("SpreadPreviewCaughtNone");
     // ⏪ The readout used to append a "(house width)" mark when the retired width wheel had been turned.
     // With the wheel gone every width on screen is the book's own — the band's, or the load's printed
     // one — so there is nothing left to mark and the sentence is the plain one again.
@@ -260,6 +293,8 @@ export async function armSpreadPreview({ shooterToken, weaponName = "", widths =
       : line;
     readout.style.left = `${state.lastClientX + 16}px`;
     readout.style.top = `${state.lastClientY + 16}px`;
+    victims.style.left = `${state.lastClientX + 16}px`;
+    victims.style.top = `${state.lastClientY + 16 + (readout.offsetHeight || 22) + 2}px`;
   };
 
   const onMove = (ev) => {
@@ -337,6 +372,8 @@ export async function armSpreadPreview({ shooterToken, weaponName = "", widths =
     try { graphics.parent?.removeChild(graphics); } catch (_e) { /* already detached */ }
     try { graphics.destroy(); } catch (_e) { /* already destroyed */ }
     try { readout.remove(); } catch (_e) { /* already gone */ }
+    try { victims.remove(); } catch (_e) { /* already gone */ }
+    _caught = [];
     if (_active === handle) _active = null;
   };
 

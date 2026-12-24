@@ -189,6 +189,8 @@
     "SpreadResultRow": "<b>{name}</b> — rolled {rolls} (total {total})",
     "SpreadPreviewReadout": "{band} band — {width}m wide, {dmg}",
     "SpreadPreviewMaxRange": "(max range {range}m)",
+    "SpreadPreviewCaught": "{count} in the pattern: {names}",
+    "SpreadPreviewCaughtNone": "nobody in the pattern",
     "SpreadWidthHouseMark": "(house width)",
     "SpreadPreviewArmed": "Aim the pattern: move to aim, click to place, Esc to cancel. Width follows the range band, and the corridor stops at the weapon's own range.",
     "SpreadPreviewArmedFor": "{name}: move to aim the pattern, click to place, Esc to cancel. Width follows the range band, and the corridor stops at the weapon's own range.",

@@ -173,9 +173,18 @@ export function tokensOverlappingArea(handle, candidates) {
   if (!polys.length) return tokensInArea(handle, candidates);
   const scene = handle.doc.parent ?? canvas?.scene;
   const toks = candidates ?? (scene?.tokens?.contents ?? scene?.tokens ?? []);
+  return tokensOverlappingPolygons(polys, toks, scene);
+}
+
+/**
+ * The footprint test itself, on bare polygons: the tokens (placeables or documents) whose square overlaps ANY of the
+ * flat [x0,y0,x1,y1,…] polygons. Exported so the aim PREVIEW asks the same question of the same geometry the planted
+ * pattern is resolved by (spread-placement.js) — one derivation, not a second opinion. PURE but for the grid size.
+ */
+export function tokensOverlappingPolygons(polys, candidates, scene = canvas?.scene) {
   const gs = gridSize(scene);
   const out = [];
-  for (const t of toks) {
+  for (const t of candidates ?? []) {
     const d = t.document ?? t;
     const foot = rectPolygonPoints(Number(d.x) || 0, Number(d.y) || 0, (Number(d.width) || 1) * gs, (Number(d.height) || 1) * gs);
     if (polys.some(poly => polygonsIntersect(foot, poly))) out.push(t);
