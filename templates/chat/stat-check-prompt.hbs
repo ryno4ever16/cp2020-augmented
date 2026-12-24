@@ -10,7 +10,7 @@
     {{#each options as |o|}}
     <button type="button" class="cp-stat-check-roll"
             data-actor-id="{{../actorId}}" data-token-id="{{../tokenId}}" data-scene-id="{{../sceneId}}"
-            data-stat="{{o.stat}}" data-dc="{{../dc}}" data-status="{{../statusId}}" data-fail-key="{{../failKey}}">
+            data-stat="{{o.stat}}" data-dc="{{../dc}}" data-status="{{../statusId}}" data-fail-key="{{../failKey}}"{{#if ../skill}} data-skill="{{../skill}}"{{/if}}>
       🎲 {{CPLocal "StatCheckRollBtn" stat=o.label val=o.value dc=../dc}}
     </button>
     {{/each}}

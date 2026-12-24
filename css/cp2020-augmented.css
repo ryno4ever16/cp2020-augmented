@@ -394,6 +394,8 @@
 .cp-pack-count { flex: 0 0 auto; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .cp-pack-row.cp-pack-off .cp-pack-name { opacity: 0.6; }
 .cp-hiddenmark { opacity: 0.6; font-size: 0.85em; }
+/* A stun weapon's printed consequences on the stun prompt (combat/stun-weapons.js): a quiet line under the formula. */
+.stun-save-prompt .cp-stun-note { font-size: 0.85em; opacity: 0.85; font-style: italic; }
 /* ── A SHOP THAT IS GONE — a panel with a way out ────────────────────────────────────────────── */
 .cp-catalog .cp-shop-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: 1 1 auto; padding: 24px; text-align: center; }
 .cp-shop-missing-icon { font-size: 2.2em; opacity: 0.35; }

@@ -16,6 +16,7 @@ import { registerCoverZoneBehavior, registerCoverZoneVisibilityDefault } from ".
 import { registerCoverSocket, registerCoverTools, registerCoverWallConfig, registerCoverRepairButton } from "./combat/cover.js";
 import { registerSpreadZoneLook } from "./combat/spread-zone-look.js";
 import { registerMovementAllowance } from "./combat/movement-allowance.js";
+import { registerStunWeapons } from "./combat/stun-weapons.js";
 import { registerMeleeContest } from "./martial/melee-contest.js";
 import { registerSweepMarks } from "./martial/sweep-marks.js";
 import { registerSaveRollHandlers, registerModuleStatusEffects } from "./combat/save-rolls.js";
@@ -888,6 +889,8 @@ Hooks.once("ready", function () {
     // house reading, not the book's. The ruler's "used / Run" readout below is information only.
     wire("movement allowance", registerMovementAllowance);
     wire("save-roll handlers", registerSaveRollHandlers);
+    // A weapon whose printed damage is the word Stun: the save, not the window (community report 2026-12-17).
+    wire("stun weapons", registerStunWeapons);
   }
   if (doVehicles) {
     // Vehicle / ACPA combat handlers (chat-button + per-round flight + crit hooks).

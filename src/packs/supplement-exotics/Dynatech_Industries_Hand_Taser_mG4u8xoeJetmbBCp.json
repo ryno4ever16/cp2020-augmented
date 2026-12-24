@@ -24,6 +24,11 @@
         "batch": "blackhands-coverage-import-2026-07-09",
         "pdfIdx": 7,
         "promotedFromStaging": true
+      },
+      "stun": {
+        "contact": true,
+        "fail": "Fails: stunned unconscious for 1D10 minutes.",
+        "made": "Made: REF & COOL still halved for 1D10 minutes."
       }
     }
   },
@@ -43,7 +48,7 @@
     "ammoItemId": "",
     "loadedAmmoId": "",
     "loadedAmmo": {},
-    "damage": "Stun",
+    "damage": "Stun -2",
     "rangeDamages": {
       "pointBlank": "",
       "close": "",

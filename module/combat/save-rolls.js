@@ -359,6 +359,8 @@ export const WORD_CONDITIONS = Object.freeze({
 export const MODULE_STATUS_EFFECTS = Object.freeze([
   { id: "cp-emp",    name: "CYBERPUNK.StatusEmp",    img: "icons/svg/lightning.svg" },
   { id: "cp-stench", name: "CYBERPUNK.StatusStench", img: "icons/svg/poison.svg" },
+  // The beanbag gun's numbed area (Solo of Fortune 2 p.36; combat/stun-weapons.js) — referee-cleared, like Stench.
+  { id: "cp-numbed", name: "CYBERPUNK.StatusNumbed", img: "icons/svg/paralysis.svg" },
   // The sweep's two next-attack marks (martial/sweep-marks.js) — referee-cleared from the HUD like the Stench mark.
   ...SWEEP_STATUS_EFFECTS,
 ]);
@@ -367,6 +369,25 @@ export function registerModuleStatusEffects() {
     if (!CONFIG.statusEffects.some(e => e.id === s.id)) CONFIG.statusEffects.push({ ...s });
   }
 }
+
+/**
+ * A named skill's level on an actor, 0 when the figure has none. The base system's skills are embedded skill
+ * items; the English skill pack's own name is the match (the documented fallback the martial tables use too —
+ * a localized skill pack would need its ids here, as reference-by-id prefers).
+ */
+export function skillLevelOf(actor, skillName) {
+  const want = String(skillName ?? "").trim().toLowerCase();
+  if (!want) return 0;
+  // By id first (the base skill packs share ids across their EN and RU copies — Endurance is ffkUpbGCBuGFr75q in
+  // both, and a character's embedded copy keeps it), then by the English name as the documented fallback.
+  const ids = SKILL_IDS_BY_NAME[want] ?? [];
+  const items = [...(actor?.items ?? [])].filter(i => i.type === "skill");
+  const sk = items.find(i => ids.includes(i.id) || ids.some(id => String(i._stats?.compendiumSource ?? "").endsWith(`.${id}`)))
+          ?? items.find(i => String(i.name ?? "").trim().toLowerCase() === want);
+  return Number(sk?.system?.level) || 0;
+}
+/** The base skill packs' ids for the skills a printed rule names, by the English name the rule prints. */
+const SKILL_IDS_BY_NAME = Object.freeze({ endurance: ["ffkUpbGCBuGFr75q"] });
 
 /** The sheet's long stat labels, by stat key (the keys the item sheet's check editor already uses). */
 const STAT_LABEL_KEYS = Object.freeze({ int: "IntFull", ref: "RefFull", tech: "TechFull", cool: "CoolFull", attr: "AttrFull", luck: "LuckFull", ma: "MaFull", bt: "BtFull", emp: "EmpFull" });
@@ -377,28 +398,31 @@ const STAT_LABEL_KEYS = Object.freeze({ int: "IntFull", ref: "RefFull", tech: "T
  * stat against the difficulty (executeStatCheck) and a failure raises `statusId` on the body. The same card
  * idiom as the stun prompt: the context rides the button, the resolver re-reads nothing it was not asked.
  */
-export async function postStatCheckPrompt(actor, token = null, { stats = ["cool"], dc = 20, statusId = "", titleKey = "StatCheckTitle", bodyKey = "StatCheckBody", failKey = "" } = {}) {
+export async function postStatCheckPrompt(actor, token = null, { stats = ["cool"], dc = 20, statusId = "", titleKey = "StatCheckTitle", bodyKey = "StatCheckBody", failKey = "", skill = "" } = {}) {
   if (!actor) return null;
   const tokenId = token?.id ?? getTokenId(actor);
   const sceneId = token?.document?.parent?.id ?? token?.parent?.id ?? canvas?.scene?.id ?? "";
   const content = await renderChatCard("stat-check-prompt.hbs", {
     title: localizeParam(titleKey, { name: actor.name }),
     body: localizeParam(bodyKey, { dc }),
-    actorId: actor.id, tokenId, sceneId, dc, statusId, failKey,
-    options: stats.map(s => ({ stat: s, label: localize(STAT_LABEL_KEYS[s] ?? s), value: Number(actor.system?.stats?.[s]?.total) || 0 })),
+    actorId: actor.id, tokenId, sceneId, dc, statusId, failKey, skill,
+    // A skill the book lets the figure add ("Endurance skill applies") rides the button and the printed value.
+    options: stats.map(s => ({ stat: s, label: skill ? `${localize(STAT_LABEL_KEYS[s] ?? s)} + ${skill}` : localize(STAT_LABEL_KEYS[s] ?? s), value: (Number(actor.system?.stats?.[s]?.total) || 0) + (skill ? skillLevelOf(actor, skill) : 0) })),
   });
   return ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ actor }) });
 }
 
 /** Resolve one stat check: 1d10 + the stat's total against the difficulty; a failure raises the status. */
-export async function executeStatCheck({ actorId, tokenId, sceneId, stat, dc, statusId = "", failKey = "" }) {
+export async function executeStatCheck({ actorId, tokenId, sceneId, stat, dc, statusId = "", failKey = "", skill = "" }) {
   const actor = resolveActorRef({ tokenId, sceneId, actorId });
   if (!actor) return;
   if (!_assertCanResolveSave(actor)) return;
-  const val = Number(actor.system?.stats?.[stat]?.total) || 0;
+  // A skill the book adds to the stat ("Endurance skill applies", the beanbag gun) is folded into the value shown.
+  const skillLevel = skill ? skillLevelOf(actor, skill) : 0;
+  const val = (Number(actor.system?.stats?.[stat]?.total) || 0) + skillLevel;
   const roll = await new Roll("1d10").evaluate();
   const die = roll.total, total = val + die, need = Number(dc) || 0, success = total >= need;
-  const statLabel = localize(STAT_LABEL_KEYS[stat] ?? stat);
+  const statLabel = skill ? `${localize(STAT_LABEL_KEYS[stat] ?? stat)} + ${skill}` : localize(STAT_LABEL_KEYS[stat] ?? stat);
   const content = await renderChatCard("stat-check-result.hbs", {
     actorName: actor.name, statLabel, val, die, total, dc: need, success,
     consequence: (!success && failKey) ? localize(failKey) : "",
@@ -557,7 +581,7 @@ function getTokenId(actor) {
  * and the result is floored at 1 exactly as `getStunThreshold` floors its own — a save is never made
  * impossible by it, which is the same guarantee every other threshold in this file gives.
  */
-export async function postStunSavePrompt(actor, token = null, { perTurn = false, saveMod = 0 } = {}) {
+export async function postStunSavePrompt(actor, token = null, { perTurn = false, saveMod = 0, eventLabel = "", note = "" } = {}) {
   // ⭐ THE CAPPED STATE IS WHAT THIS CARD IS BUILT FROM (2026-08-27 — utils `cappedWoundState`). The
   // wound LABEL was already clamped to Mortal 6 inside `woundStateLabel`; the penalty line beside it
   // was not, so one card printed "Mortal 6" and "− 94 (wound penalty)" at the same time. Both halves
@@ -577,7 +601,8 @@ export async function postStunSavePrompt(actor, token = null, { perTurn = false,
   const taserClause = taserPenalty > 0 ? localizeParam("StunTaserPenaltyClause", { penalty: taserPenalty }) : "";
   // The event's own penalty, named beside the other two so the card discloses the whole arithmetic it
   // was built from rather than printing a threshold the reader cannot reconstruct.
-  const eventClause = declaredMod < 0  ? localizeParam("StunEventPenaltyClause", { penalty: Math.abs(declaredMod) }) : "";
+  // The declared modifier's label: the blast's word by default, the weapon's name when a stun weapon asked (combat/stun-weapons.js).
+  const eventClause = declaredMod < 0  ? (eventLabel ? localizeParam("StunWeaponPenaltyClause", { penalty: Math.abs(declaredMod), weapon: eventLabel }) : localizeParam("StunEventPenaltyClause", { penalty: Math.abs(declaredMod) })) : "";
   const taserCount  = actor.getFlag?.("cp2020-augmented", "taserState")?.count ?? 1;
   // The roll's own modifier (the cyberware's Save Stun + the sheet's box), carried on the button so the roll is
   // made at the number the card quoted — see saveDieModifier.
@@ -589,6 +614,7 @@ export async function postStunSavePrompt(actor, token = null, { perTurn = false,
     bt, woundClause, taserClause, eventClause, taserPenalty, taserCount, threshold,
     actorId: actor.id, tokenId, sceneId, saveMod: declaredMod,
     dieMod, dieModLine: dieMod ? localizeParam("SaveDieModLine", { mod: _signed(dieMod) }) : "",
+    note: String(note ?? ""),   // a stun weapon's printed consequences, for the referee (item data, as printed)
   });
 
   await ChatMessage.create({
@@ -1031,7 +1057,7 @@ export function registerSaveRollHandlers() {
       await executeStatCheck({
         actorId: statBtn.dataset.actorId, tokenId: statBtn.dataset.tokenId, sceneId: statBtn.dataset.sceneId,
         stat: statBtn.dataset.stat, dc: Number(statBtn.dataset.dc),
-        statusId: statBtn.dataset.status || "", failKey: statBtn.dataset.failKey || "",
+        statusId: statBtn.dataset.status || "", failKey: statBtn.dataset.failKey || "", skill: statBtn.dataset.skill || "",
       });
       await markCardResolved(statBtn.closest("[data-message-id]")?.dataset?.messageId, "statCheck");
     }

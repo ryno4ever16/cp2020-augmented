@@ -24,6 +24,11 @@
         "batch": "blackhands-coverage-import-2026-07-09",
         "pdfIdx": 8,
         "promotedFromStaging": true
+      },
+      "stun": {
+        "softSpCap": 5,
+        "fail": "Fails: stunned for 2D6 minutes.",
+        "made": "Made: REF & COOL still halved for 1D6+1 minutes."
       }
     }
   },
@@ -43,7 +48,7 @@
     "ammoItemId": "",
     "loadedAmmoId": "",
     "loadedAmmo": {},
-    "damage": "Stun",
+    "damage": "Stun -1",
     "rangeDamages": {
       "pointBlank": "",
       "close": "",
@@ -61,7 +66,7 @@
     "burstCapable": false,
     "reliability": "Standard",
     "range": 5,
-    "attackType": "",
+    "attackType": "Taser",
     "attackSkill": "Handgun"
   },
   "_stats": {},

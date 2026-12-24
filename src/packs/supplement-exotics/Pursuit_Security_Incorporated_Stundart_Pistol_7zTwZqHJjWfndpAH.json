@@ -23,6 +23,10 @@
         "batch": "blackhands-coverage-import-2026-07-09",
         "pdfIdx": 9,
         "promotedFromStaging": true
+      },
+      "stun": {
+        "softSpCap": 5,
+        "fail": "Fails: incapacitated at once, for up to one hour."
       }
     }
   },
@@ -42,7 +46,7 @@
     "ammoItemId": "",
     "loadedAmmoId": "",
     "loadedAmmo": {},
-    "damage": "Stun (.45 LVD)",
+    "damage": "Stun -1 (.45 LVD)",
     "rangeDamages": {
       "pointBlank": "",
       "close": "",
@@ -60,7 +64,7 @@
     "burstCapable": false,
     "reliability": "VeryReliable",
     "range": 50,
-    "attackType": "",
+    "attackType": "Taser",
     "attackSkill": "Handgun"
   },
   "_stats": {},

@@ -33,6 +33,7 @@ import { buildDamageContext, injectDamageBreakdown } from "./combat/melee-damage
 import { liftFumbleBlock } from "./combat/fire-card-shape.js";
 import { isFlameWeapon, flameProfileFields } from "./combat/flame.js";
 import { skillItemFor } from "./martial/martial.js";
+import { stunRuleOf } from "./combat/stun-weapons.js";
 
 const SCOPE = "cp2020-augmented";
 
@@ -403,6 +404,7 @@ function installWeaponFiredShim(ItemProto) {
         // ⭐ THE WEAPON'S OWN DAMAGE FORMULA — a WEAPON fact like its range and its name beside it: the sweep's plant
         // rolls it per figure caught (a flamethrower has no banded table), on a client that may hold only this payload.
         weaponDamage: String((this._getWeaponSystem?.() ?? this.system)?.damage ?? "").trim() || null,
+        stun: stunRuleOf(this),   // a Stun weapon's printed rule, for the seat that resolves the hit (combat/stun-weapons.js)
         // ⭐ THE WEAPON'S OWN LONG RANGE, in metres — a WEAPON fact, which is why it is captured here
         // beside the weapon's name and not in `ammoEffectFields` with the load's own numbers. The shot
         // pattern's range bands are FRACTIONS OF IT (Core p.99: Close ¼, Medium ½, Long the full range)

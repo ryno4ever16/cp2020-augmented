@@ -15,6 +15,7 @@
     <span>{{{CPLocal "StunSaveFormula" bt=bt wound=woundClause taser=taserClause event=eventClause threshold=threshold}}}</span>{{#if taserPenalty}}<br><span class="taser-warning">{{{CPLocal "StunSaveTaserWarn" count=taserCount penalty=taserPenalty}}}</span>{{/if}}<br>
     {{#if dieModLine}}<span>{{{dieModLine}}}</span><br>{{/if}}
     <span>{{{CPLocal "StunSaveNeed" threshold=threshold}}}</span>
+    {{#if note}}<br><span class="cp-stun-note">{{note}}</span>{{/if}}
   </div>
   <div class="save-buttons">
     <button class="cp-stun-save-roll" data-actor-id="{{actorId}}" data-token-id="{{tokenId}}" data-scene-id="{{sceneId}}" data-save-mod="{{saveMod}}" data-die-mod="{{dieMod}}">{{CPLocal "StunSaveRollBtn" threshold=threshold}}</button>

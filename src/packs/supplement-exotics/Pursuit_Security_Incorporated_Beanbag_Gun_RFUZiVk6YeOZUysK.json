@@ -24,6 +24,14 @@
         "batch": "blackhands-coverage-import-2026-07-09",
         "pdfIdx": 9,
         "promotedFromStaging": true
+      },
+      "stun": {
+        "check": {
+          "stat": "bt",
+          "dc": 25,
+          "skill": "Endurance",
+          "unarmoredOnly": true
+        }
       }
     }
   },

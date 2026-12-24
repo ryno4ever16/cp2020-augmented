@@ -68,6 +68,13 @@ action (so the next action that round is at −3); a dodge puts −2 on every me
 bladed weapon takes no damage but rolls to avoid breaking (9 or lower on 1D10). The book places declarations
 at the start of the round; a later one is accepted with a warning. Both clear when the round ends.
 
+**Stun weapons.** A weapon whose damage reads *Stun* (tasers, shock gloves, the stundart pistol, the
+beanbag gun) deals no hit points. A hit asks the target for a Stun Save at the weapon's printed modifier,
+and every further taser hit on the same figure within three turns adds −2 (Core p.107). Darts that print a
+soft-armor limit fail against hard armor or soft armor above it, and the card says so; a contact weapon
+notes that it needs bare skin. The beanbag gun asks a Very Difficult Body check with Endurance on an
+unarmored location and marks a failure *Numbed*. The prompt carries the weapon's printed consequences.
+
 ## 3. Cover (post-rework shape)
 
 - **Place cover:** scene tools → **Regions** group → Place Cover → pick a preset ("Brick Wall

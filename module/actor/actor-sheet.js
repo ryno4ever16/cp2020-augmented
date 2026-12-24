@@ -14,6 +14,7 @@ import { getHtmlElement, getRichEditorHTML, itemFromDropData, saveRichEditorHTML
 import { isUnreadableNumberField, refuseUnreadableNumberFields, refuseOutOfRangeNumberFields } from "../form-number-guard.js";
 import { getWeaponLongRange, resolveAttackRange } from "../combat/rangefinding.js";
 import { damageFormulaIsRollable, warheadDamageFor, weaponDetonates, areaDeliveryKind, wordWarheadOf, WORD_WARHEAD_FORMULA } from "../combat/area-delivery.js";
+import { isStunWeaponDamage } from "../combat/stun-weapons.js";
 import { attackModProviders, skillModProviders, statModProviders, gearModGroup, gearModSum, placeGearRows } from "../mech/roll-mods.js";
 import { extraPartsOf } from "../combat/attack-breakdown.js";
 import { activeInfluencesFor, statContributionsFor } from "../mech/status.js";
@@ -1387,7 +1388,8 @@ export class CyberpunkActorSheet extends HandlebarsApplicationMixin(foundry.appl
       //
       // Both answers travel the SAME shadow below, because they are the same operation: hand the base's
       // one system reader a damage it can roll, for the duration of this one roll, and restore it.
-      const round = await warheadDamageFor(item) || (wordWarheadOf(item) ? WORD_WARHEAD_FORMULA : "");
+      // ③ A STUN WEAPON (combat/stun-weapons.js): the word is the whole damage line, the save is asked on the hit.
+      const round = await warheadDamageFor(item) || ((wordWarheadOf(item) || isStunWeaponDamage(printed)) ? WORD_WARHEAD_FORMULA : "");
       if (!round) {
         ui.notifications?.warn?.(localizeParam("FireDamageNotRollable", { name: item?.name ?? "", damage: printed }));
         return null;

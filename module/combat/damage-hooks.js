@@ -105,6 +105,7 @@ import { areaDeliveryOf, payloadDetonates, damageFormulaIsRollable, warheadDamag
 // the cards and the window can never state one hit two ways (user ruling 2026-08-28, option A).
 import { cardBreakdownFor } from "./damage-breakdown.js";
 
+import { stunRuleOfPayload, resolveStunHitAtSeat } from "./stun-weapons.js";
 /**
  * The effect list, however a caller spelled it.
  *
@@ -1084,6 +1085,9 @@ function _hookWeaponFired() {
       // nobody reads, collected with the payload, and keeps the registration on the one line where the
       // shot is known to have a target.
       _rememberCardFor(payload);
+      // A STUN WEAPON asks the target for a save; it has no rows to apply (combat/stun-weapons.js). Resolved at
+      // the target's seat, the way the apply window is handed over.
+      if (stunRuleOfPayload(payload)) { await resolveStunHitAtSeat(payload, target); return; }
 
       // Re-roll any hit that landed on a limb that isn't there to be hit (a severed/destroyed flesh limb
       // or a destroyed cyberlimb wreck). Single-shot/burst/melee location is rolled in the BASE system's
@@ -1719,6 +1723,8 @@ export function fallbackTargetFor(payload, currentTargets = game.user?.targets) 
  */
 export async function applyResolvedMeleeHit(payload, target) {
   payload.areaDamages = await rerollGoneLimbAreaDamages(target, payload.areaDamages);
+  // A melee stun weapon (shock gloves, a hand taser): the save, not the window (combat/stun-weapons.js).
+  if (stunRuleOfPayload(payload)) { await resolveStunHitAtSeat(payload, target); return; }
   if (await dispatchAttack(payload, target)) return;
   // The same seat rule as a ranged shot's (user ruling 2026-10-22): the window opens where the target is
   // controlled. The verdict's payload is the contest card's copy, so no shot card is known here.
