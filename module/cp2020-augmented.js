@@ -554,19 +554,22 @@ async function migrateAugmentedSettings() {
 
   // ── 2026-08-29 settings trim ──────────────────────────────────────────────────────────────────
   // damageAblation MERGED into damageArmorMode: "full" now MEANS SP + ablation (the label finally
-  // true). A world that stored full-without-ablation (or never touched either — the old shipped
-  // default) must keep its effective behavior, so it becomes "simple" (SP only). Only the
-  // (full, ablate:true) pair keeps "full". Self-gating: once the ablation doc is dropped this whole
-  // branch never re-enters.
+  // true). A world that stored full-without-ablation must keep its effective behavior, so it becomes
+  // "simple" (SP only); only the (full, ablate:true) pair keeps "full".
+  // ⛔ THE GATE IS THE LEGACY DOCUMENT'S EXISTENCE (fixed 2026-12-23). Until then the rewrite ran on
+  // every ready and its test — "full, and the old switch was not true" — was also true for a world that
+  // never had the old switch, so a referee's "Full (SP + Ablation)" was put back to "Simple" at the next
+  // load, every time (community report; tests/cp2020-augmented-settings-migration.mjs §1/§4). A world
+  // with no legacy document is left exactly as its referee set it.
   const oldAblate = rawSetting("damageAblation");
-  {
+  if (oldAblate !== undefined) {
     const modeDoc = rawSetting("damageArmorMode");
     const mode = modeDoc !== undefined ? modeDoc : "full";   // old registration default
     if (mode === "full" && oldAblate !== true) {
       await game.settings.set(SCOPE, "damageArmorMode", "simple");
       console.log(`${SCOPE} | armor mode migrated: full-without-ablation → "simple" ("full" now means SP + ablation).`);
     }
-    if (oldAblate !== undefined) await dropLegacy("damageAblation");
+    await dropLegacy("damageAblation");
   }
 
   // acidDotStackMode + fireDotStackMode MERGED into dotStackMode. Fire's stored value wins a tie
