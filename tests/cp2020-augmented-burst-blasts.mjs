@@ -38,7 +38,7 @@ const r = await gm.evaluate(async () => {
   try {
     for (const sc of game.scenes.filter(x => x.name.startsWith("__PW__BB"))) await sc.delete().catch(() => {});
     for (const a of game.actors.filter(a => a.name.startsWith("__PW__BB"))) await a.delete().catch(() => {});
-    const scene = await Scene.create({ name: "__PW__BB Range", width: 4000, height: 3000, padding: 0, grid: { type: 1, size: 100, distance: 1, units: "m" }, tokenVision: false, fog: { exploration: false }, backgroundColor: "#303030" });
+    const scene = await Scene.create({ name: "__PW__BB Range", width: 4000, height: 3000, padding: 0.25, grid: { type: 1, size: 100, distance: 1, units: "m" }, tokenVision: false, fog: { exploration: false }, backgroundColor: "#303030" });
     made.scene = scene.id; await scene.view(); await sleep(1500);
     const shooter = await Actor.create({ name: "__PW__BB Shooter", type: "character" }); made.actors.push(shooter.id);
     await shooter.update({ "system.stats.ref.base": 10 });
@@ -46,8 +46,11 @@ const r = await gm.evaluate(async () => {
     const target = await Actor.create({ name: "__PW__BB Target", type: "npc" }); made.actors.push(target.id);
     await target.update({ "system.stats.bt.base": 2, "system.damage": 0 });
     const toks = await scene.createEmbeddedDocuments("Token", [
-      { name: shooter.name, actorId: shooter.id, actorLink: true, x: 500, y: 1500 },
-      { name: target.name, actorId: target.id, actorLink: true, x: 1500, y: 1500 },
+      // The range is PADDED (0.25 → the rect starts at canvas 1000,750) and the target stands in its far half, at a
+      // canvas x beyond the image width: a scatter clamp that measured the image dims from canvas 0 pulled every
+      // missed round's blast back to x <= 4000 (damage-hooks _placeExplosion, 2026-12-24) — §1/§3 read that by value.
+      { name: shooter.name, actorId: shooter.id, actorLink: true, x: 3800, y: 2250 },
+      { name: target.name, actorId: target.id, actorLink: true, x: 4300, y: 2250 },
     ]);
     await sleep(800);
     const tTok = toks.find(t => t.actorId === target.id); const tc = canvas.tokens.get(tTok.id).center;
@@ -77,7 +80,8 @@ const r = await gm.evaluate(async () => {
     };
     const hitsOf = (p) => Object.values(p?.areaDamages ?? {}).flat().map(h => Number(h.damage ?? h.dmg) || 0);
     const onAim = (a) => Math.hypot(a.x - tc.x, a.y - tc.y) <= 2;
-    const landedAt = (faces) => ST.scatterLandedPoint({ aimedX: tc.x, aimedY: tc.y, pixelsPerMeter: 100, dirFace: faces.dirFace, distFace: faces.distFace, sceneRect: { x: 0, y: 0, width: scene.width, height: scene.height } });
+    add("§0 harness: the aim point stands beyond the image width yet inside the padded scene rect", tc.x > scene.width && scene.dimensions.sceneRect.contains(tc.x, tc.y), { tc, imageW: scene.width, rect: { x: scene.dimensions.sceneRect.x, w: scene.dimensions.sceneRect.width } });
+    const landedAt = (faces) => ST.scatterLandedPoint({ aimedX: tc.x, aimedY: tc.y, pixelsPerMeter: 100, dirFace: faces.dirFace, distFace: faces.distFace, sceneRect: scene.dimensions?.sceneRect ?? { x: 0, y: 0, width: scene.width, height: scene.height } });
 
     // ── §1 the burst that lands: one blast per round, the landed ones on the aim point with their own damage ──
     const h = await fire({ extraMod: 40, fireMode: FM.threeRoundBurst });

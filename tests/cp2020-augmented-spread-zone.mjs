@@ -221,6 +221,10 @@ const res = await page.evaluate(async () => {
   ok("§2 the derived mode off a real seam read is buck", M(seamFields) === "buck");
 
   /* ── §3  the either/or: one flow or the other, never both ────────────────────────────────── */
+  // Both figures stand in the scene's top-left PADDING on purpose: the bench scene is a walled map (118 walls on
+  // 2026-12-24) and a figure behind any of them reads "behind a wall — exempt". The padding has no walls. Several
+  // later sections place their own figures around these two by absolute coordinate, so the spot is fixed here.
+  // (An aim that lands off the scene rect is clamped onto it by design — §17 accounts for that by value.)
   const [target] = await scene.createEmbeddedDocuments("Token", [{ name: "__PWK__SPREAD Target", actorId: (await Actor.create({ name: "__PWK__SPREAD Victim", type: "character" })).id, x: 700, y: 200, width: 1, height: 1 }]);
   const [shooterTok] = await scene.createEmbeddedDocuments("Token", [{ name: "__PWK__SPREAD Gunner", actorId: shooter.id, x: 300, y: 200, width: 1, height: 1, rotation: 0 }]);
   await sleep(300);
@@ -2532,12 +2536,19 @@ const res = await page.evaluate(async () => {
       {
         const zf = myZones()[0]?.flags?.[SCOPE] ?? {};
         const rolled = Number(zf.scatterRolledDriftM ?? zf.scatterDriftM);
+        // The moved figure is checked against the one site that computes it (scatter-table.js scatterLandedPoint) with
+        // the plant's own inputs: the aim point, the faces, this scene's pixels per metre and its rect. This fixture
+        // aims in the padding, so the landing is clamped onto the rect by design and the moved figure may exceed the
+        // roll; the expectation carries that clamp instead of assuming "the roll or less".
+        const ppm17 = (Number(scene.grid?.size) || 100) / (Number(scene.grid?.distance) || 1);
+        const want17 = scatterTable.scatterLandedPoint({ aimedX: aimWorld.x, aimedY: aimWorld.y, pixelsPerMeter: ppm17,
+          dirFace: Number(faces17?.dirFace), distFace: Number(faces17?.distFace), sceneRect: canvas.dimensions.sceneRect });
         ok("§17 and the pattern really did take those faces, so the notification describes what happened",
           zf.scattered === true
           && Number(zf.scatterDirFace) === Number(faces17?.dirFace)
           && rolled === wantDrift.distanceM
-          && Number(zf.scatterDriftM) <= rolled && (zf.scatterClamped === true || Number(zf.scatterDriftM) === rolled),
-          JSON.stringify({ dirFace: zf.scatterDirFace, rolled, moved: zf.scatterDriftM, clamped: zf.scatterClamped, faces: faces17 }));
+          && Math.abs(Number(zf.scatterDriftM) - want17.driftM) < 0.011 && zf.scatterClamped === want17.clamped,
+          JSON.stringify({ dirFace: zf.scatterDirFace, rolled, moved: zf.scatterDriftM, clamped: zf.scatterClamped, want: { moved: want17.driftM, clamped: want17.clamped }, faces: faces17 }));
       }
       await wipeZones(); await wipeCards();
 

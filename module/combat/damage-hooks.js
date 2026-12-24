@@ -2619,7 +2619,9 @@ async function _placeGasCloud(payload) {
       const landed = scatterLandedPoint({
         aimedX, aimedY, pixelsPerMeter: gridSizePx / gridDistM,
         dirFace: dirRoll.total, distFace: distRoll.total,
-        sceneRect: { x: 0, y: 0, width: scene.width, height: scene.height },
+        // The scene's own rect (padding included): the image dims measured from canvas 0 clamped a landing in the
+        // far half of any padded scene back toward the origin.
+        sceneRect: scene.dimensions?.sceneRect ?? canvas?.dimensions?.sceneRect ?? null,
       });
       scatter = { driftM: landed.driftM, rolledDriftM: landed.rolledDriftM, dirName: landed.dirName, dirFace: landed.dirFace, clamped: landed.clamped };
       cloudX = landed.x; cloudY = landed.y;
@@ -3389,7 +3391,9 @@ async function _placeExplosion(payload, { settled = false } = {}) {
         dirFace: dirRoll.total, distFace: distRoll.total,
         // Clamped onto the map for the reason the pattern's is: a blast centred off the edge of the
         // scene is a blast nobody can read, and no figure can be standing there to catch it.
-        sceneRect: { x: 0, y: 0, width: scene.width, height: scene.height },
+        // The scene's own rect (padding included): the image dims measured from canvas 0 clamped a landing in the
+        // far half of any padded scene back toward the origin.
+        sceneRect: scene.dimensions?.sceneRect ?? canvas?.dimensions?.sceneRect ?? null,
       });
       scatter = { driftM: landed.driftM, rolledDriftM: landed.rolledDriftM, dirName: landed.dirName, dirFace: landed.dirFace, clamped: landed.clamped };
       cx = landed.x;
