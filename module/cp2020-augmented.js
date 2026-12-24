@@ -15,7 +15,6 @@ import { registerSuppressiveZoneBehavior, registerSuppressiveZoneVisibilityDefau
 import { registerCoverZoneBehavior, registerCoverZoneVisibilityDefault } from "./combat/cover-zone-behavior.js";
 import { registerCoverSocket, registerCoverTools, registerCoverWallConfig, registerCoverRepairButton } from "./combat/cover.js";
 import { registerSpreadZoneLook } from "./combat/spread-zone-look.js";
-import { registerMovementGate } from "./combat/movement-gate.js";
 import { registerMovementAllowance } from "./combat/movement-allowance.js";
 import { registerMeleeContest } from "./martial/melee-contest.js";
 import { registerSweepMarks } from "./martial/sweep-marks.js";
@@ -884,8 +883,9 @@ Hooks.once("ready", function () {
     wire("sweep marks", registerSweepMarks);
     // The apply window's seat hand-over, the receipt card's controls and the GM's Undo (user ruling 2026-10-22).
     wire("damage receipt", registerDamageReceipt);
-    wire("movement gate", registerMovementGate);
-    // The distance half of p.99: the ruler reads "used / Run" for the turn and a player's drop past it is advised.
+    // ⏪ The one-move-after-acting gate (movement-gate.js) was REMOVED 2026-12-23: Core p.99 lists "move up to your
+    // full Movement" AMONG the actions a character may take in a round, so warning on a move after an action was a
+    // house reading, not the book's. The ruler's "used / Run" readout below is information only.
     wire("movement allowance", registerMovementAllowance);
     wire("save-roll handlers", registerSaveRollHandlers);
   }

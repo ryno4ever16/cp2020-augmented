@@ -1,20 +1,23 @@
 /**
  * movement-allowance.js  —  module/combat/movement-allowance.js
  *
- * The token ruler reads how far a figure has moved THIS TURN against its Run (CP2020 p.99: Run = MA × 3
- * metres per turn), tints the path once the allowance is spent, and tells a player when a drop goes past
- * it. Nothing is refused — the house rule for movement since the 2026-08-29 trim is show the bad choice,
- * never block it. movement-gate.js carries the one-move-after-acting half of p.99; this file carries the
- * distance half.
+ * The token ruler's label reads how far a figure has moved THIS TURN against its Run (CP2020 p.99: Run =
+ * MA × 3 metres per turn) as "used / Run". Information only: nothing is refused, coloured or advised.
+ *
+ * ⏪ REDUCED 2026-12-23 (user ruling: "the used / Run readout is fine; the restrictive behavior was not"):
+ * the path and square tint past the allowance, the label's state colour and the drop-time advisory are
+ * gone, and movement-gate.js (the one-move-after-acting warning) is deleted outright — Core p.99 lists
+ * "move up to your full Movement" AMONG the actions a character may take in a round, so a move after an
+ * action breaks no printed rule. The referee adjudicates movement; the ruler shows the numbers.
  *
  * Core supplies every piece. `TokenDocument#movementHistory` is recorded while a started encounter exists
  * and cleared at every turn start (combat.mjs `_clearMovementHistoryOnStartTurn`); the TokenRuler measures
  * that history and the planned path as ONE path, so `waypoint.measurement.cost` already IS the turn's
- * running total; and the three style/label methods wrapped below are the documented seams a system or
- * module overrides. They are patched on the prototype for the reason fx/afterimage.js gives for its own
- * wrap: this registers at `ready`, when every drawn token already holds a ruler INSTANCE, and a class
- * swap would miss them all. Each wrap calls whatever was there before it, so the afterimage's
- * quiet-highlight wrap and these compose in either order.
+ * running total; and the label-context method wrapped below is a documented seam a system or module
+ * overrides. It is patched on the prototype for the reason fx/afterimage.js gives for its own wrap: this
+ * registers at `ready`, when every drawn token already holds a ruler INSTANCE, and a class swap would
+ * miss them all. The wrap calls whatever was there before it, so the afterimage's quiet-highlight wrap
+ * and this one compose in either order.
  *
  * Run is in METRES. A scene measured in other units converts through vehicle-grid.js `metersPerUnit`
  * (an unknown unit reads as metres, like every other rules-to-scene conversion in the module).
@@ -26,10 +29,6 @@ const SCOPE = "cp2020-augmented";
 
 /** Vehicles have their own movement model (vehicle-control.js); their Run is not a figure's Run. */
 const VEHICLE_TYPE = `${SCOPE}.vehicle`;
-
-/** The two status colours the ruler paints with (the css `.result-warn` / `.result-fail` pair, as PIXI numbers —
- *  the ruler draws on the canvas, so there is no stylesheet to put them in). */
-export const RUN_TINT = Object.freeze({ at: 0xc0791a, over: 0xd1502f });
 
 /** Round to the ruler's own precision (it prints to 0.01) so "exactly the allowance" means what the label shows. */
 const r2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -53,18 +52,6 @@ export function runBudget({ usedUnits, runMeters, metersPerUnit: mpu = 1 } = {})
   const u = r2(used), r = r2(runUnits);
   const state = u > r ? "over" : u === r ? "at" : "within";
   return { runUnits, usedUnits: used, remainingUnits: Math.max(0, runUnits - used), state };
-}
-
-/**
- * PURE. Should a drop raise the advisory? The referee is never advised — moving any token is adjudication,
- * the same reasoning the one-move gate uses — and nothing is said outside a started encounter.
- */
-export function shouldWarnOverRun({ inCombat, isGM, totalUnits, runUnits } = {}) {
-  if (!inCombat) return false;
-  if (isGM) return false;
-  const run = Number(runUnits), total = Number(totalUnits);
-  if (!(run > 0) || !Number.isFinite(total)) return false;
-  return r2(total) > r2(run);
 }
 
 /** Run in metres for an actor (or an actor-like object). 0 when it has none to speak of. */
@@ -119,33 +106,26 @@ export function allowanceFor(tokenDoc) {
 
 const fmt = (n) => Number(n).toNearest(0.01).toLocaleString(game.i18n.lang);
 
-/** The readout a ruler label carries for a path whose running total is `costUnits`: "used / Run" plus the
- *  state class the stylesheet colours. Null when no allowance is in force (the label then stays stock). */
+/** The readout a ruler label carries for a path whose running total is `costUnits`: "used / Run", plain.
+ *  Null when no allowance is in force (the label then stays stock). `state` is reported for readers; the
+ *  label no longer colours by it. */
 export function runReadoutFor(tokenDoc, costUnits) {
   const b = budgetAt(tokenDoc, costUnits);
   if (!b) return null;
   return {
     text: localizeParam("MovementRunReadout", { used: fmt(b.usedUnits), run: fmt(b.runUnits) }),
-    cssClass: `cp-run-${b.state}`,
     state: b.state
   };
 }
 
-/** The tint for a path element whose running total is `costUnits`; null = leave the stock colour. */
-function tintFor(tokenDoc, costUnits) {
-  const b = budgetAt(tokenDoc, costUnits);
-  if (!b) return null;
-  return b.state === "over" ? RUN_TINT.over : b.state === "at" ? RUN_TINT.at : null;
-}
-
 /**
- * Patch the three ruler seams on the prototype (idempotent). Each wrap calls the prior implementation and
+ * Patch the ruler's label seam on the prototype (idempotent). The wrap calls the prior implementation and
  * only ever ADDS to its answer; any failure inside the addition falls back to the stock answer.
  */
 export function registerMovementAllowanceRuler() {
   const proto = CONFIG?.Token?.rulerClass?.prototype;
   if (!proto) return false;
-  if (proto._getSegmentStyle?.__cpMovementAllowance) return false;
+  if (proto._getWaypointLabelContext?.__cpMovementAllowance) return false;
 
   const wrap = (name, extend) => {
     const orig = proto[name];
@@ -161,47 +141,16 @@ export function registerMovementAllowanceRuler() {
     proto[name] = wrapped;
   };
 
-  // The segment from the previous waypoint: tinted once the running total reaches the allowance.
-  wrap("_getSegmentStyle", function (stock, waypoint) {
-    if (!(stock?.width > 0)) return stock;
-    const tint = tintFor(this.token?.document, waypoint?.measurement?.cost);
-    return tint == null ? stock : { ...stock, color: tint };
-  });
-
-  // A highlighted square: same tint. A square the stock answer hides (alpha 0 — core's unreachable squares,
-  // the afterimage's quiet drag) stays hidden; core's own default alpha is 0.5 when the field is absent.
-  wrap("_getGridHighlightStyle", function (stock, waypoint) {
-    if (!stock || !((stock.alpha ?? 0.5) > 0)) return stock;
-    const tint = tintFor(this.token?.document, waypoint?.measurement?.cost);
-    return tint == null ? stock : { ...stock, color: tint };
-  });
-
-  // The label: the running total becomes "used / Run" (the template appends the units), and the state rides
-  // as a class the stylesheet colours. The context is data for core's own template — no markup here.
+  // The label: the running total becomes "used / Run" (the template appends the units). The context is data for
+  // core's own template — no markup here, and no class: the label is not coloured by the state.
   wrap("_getWaypointLabelContext", function (stock, waypoint) {
     if (!stock?.cost) return stock;
     const readout = runReadoutFor(this.token?.document, waypoint?.measurement?.cost);
     if (!readout) return stock;
     stock.cost.total = readout.text;
-    stock.cssClass = [stock.cssClass, readout.cssClass].filter(Boolean).join(" ");
     return stock;
   });
   return true;
-}
-
-/**
- * The drop-time advisory, run from `preMoveToken` on the moving client. The total is the turn's history plus
- * everything this move will walk (core hands both on the operation). Returns nothing: the move is never
- * cancelled. `isGM` can be given so a probe speaks as a player.
- */
-export function advisePreMove(tokenDoc, move, { isGM = !!game?.user?.isGM } = {}) {
-  const total = (Number(move?.history?.cost) || 0) + (Number(move?.passed?.cost) || 0) + (Number(move?.pending?.cost) || 0);
-  const scene = tokenDoc?.parent ?? canvas?.scene;
-  const runUnits = runMetersOf(tokenDoc?.actor) / metersPerUnitOf(scene);
-  if (!shouldWarnOverRun({ inCombat: allowanceActiveFor(tokenDoc), isGM, totalUnits: total, runUnits })) return;
-  ui.notifications?.warn(localizeParam("MovementOverRun", {
-    name: tokenDoc?.name ?? "", used: fmt(total), run: fmt(runUnits), units: scene?.grid?.units ?? ""
-  }));
 }
 
 /** Wiring — called once from the module's ready hook, inside the combat layer. */
@@ -209,11 +158,4 @@ export function registerMovementAllowance() {
   try { registerMovementAllowanceRuler(); } catch (err) {
     console.warn(`${SCOPE} | movement allowance ruler failed to register`, err);
   }
-  const onPreMoveTokenAllowance = (tokenDoc, move) => {
-    try { advisePreMove(tokenDoc, move); } catch (err) {
-      console.warn(`${SCOPE} | movement allowance advisory failed`, err);
-    }
-  };
-  onPreMoveTokenAllowance.__cpMovementAllowance = true;
-  Hooks.on("preMoveToken", onPreMoveTokenAllowance);
 }

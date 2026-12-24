@@ -349,9 +349,9 @@ export function registerAugmentedSettings() {
   //   head-hit-doubling class (a rule choice that touches every roll keeps its switch). It
   //   re-registers below, now defaulting ON since the penalty is visible and editable where it
   //   applies (the old OFF default guarded a silent fold that no longer exists).
-  // - `restrictMovementOncePerTurn` — REDESIGNED AWAY: over-allowance movement after acting now
-  //   WARNS instead of blocking, unconditionally (movement-gate.js) — the upstream philosophy: show
-  //   the bad choice rather than refuse it.
+  // - `restrictMovementOncePerTurn` — REDESIGNED AWAY to a warning (2026-08-29), then the warning
+  //   itself REMOVED (2026-12-23): Core p.99 lists the move among a round's actions, so a move after
+  //   acting breaks no printed rule. The ruler's "used / Run" readout is the module's only movement word.
   // - `shotgunSpreadEnabled` — OFF made buckshot behave like a slug, which loading a slug already
   //   does; the mechanic engages only for spread-configured rounds (lookups.js answers true).
   // - `explosivesEnabled` — same dead-state class as the gas retirement above: OFF meant loaded

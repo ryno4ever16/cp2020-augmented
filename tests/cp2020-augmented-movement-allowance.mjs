@@ -1,7 +1,9 @@
 /** Movement allowance on the token ruler (CP2020 p.99: Run = MA × 3 m per turn). Legs: the pure budget rule and
- *  the pure advisory decision; the live readers on real documents (Run in scene units, the distance used this
- *  turn from core's per-turn movement history); the ruler tint and readout on the REAL TokenRuler instance of a
- *  token in a started encounter, with the out-of-encounter negative; the drop-time advisory handler. Red-first. */
+ *  the live readers on real documents (Run in scene units, the distance used this turn from core's per-turn
+ *  movement history); the plain "used / Run" readout on the REAL TokenRuler instance of a token in a started
+ *  encounter, with the out-of-encounter negative. ⏪ 2026-12-23: the path tint, the label colour and the drop-time
+ *  advisory are GONE and the one-move gate file is deleted (user ruling: the readout is fine, the restrictive
+ *  behaviour was not) — the legs that pinned them now pin their absence. Red-first. */
 import { chromium } from "@playwright/test";
 const BASE = process.env.FVTT_URL || "http://localhost:30004";
 const PW = process.env.FVTT_RIG_PASSWORD || "cp2020-v14-rig";
@@ -11,7 +13,7 @@ const b = await chromium.launch({ headless: true });
 const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
 const errors = [];
 p.on("pageerror", e => errors.push("pageerror: " + e.message));
-p.on("console", m => { if (m.type() === "error") errors.push("console: " + m.text()); });
+p.on("console", m => { if (m.type() !== "error") return; if (/Failed to load resource/.test(m.text()) && /movement-gate/.test(m.location()?.url ?? "")) return; errors.push("console: " + m.text()); });
 await joinGM(p);
 
 const r = await p.evaluate(async () => {
@@ -35,13 +37,12 @@ const r = await p.evaluate(async () => {
   add("§1 budget: remaining is floored at zero", bud(20, 15).remainingUnits === 0 && bud(10, 15).remainingUnits === 5, JSON.stringify([bud(20, 15).remainingUnits, bud(10, 15).remainingUnits]));
   add("§1 budget: an unmeasurable path (∞) reads none", bud(Infinity, 15).state === "none");
 
-  // ── §1b the pure advisory decision ────────────────────────────────────────────────────────────
-  const w = (o) => M.shouldWarnOverRun({ inCombat: true, isGM: false, totalUnits: 16, runUnits: 15, ...o });
-  add("§1 advisory: over the allowance, non-referee, started encounter → advise", w({}) === true);
-  add("§1 advisory: a referee is never advised", w({ isGM: true }) === false);
-  add("§1 advisory: outside a started encounter → quiet", w({ inCombat: false }) === false);
-  add("§1 advisory: exactly the allowance → quiet", w({ totalUnits: 15 }) === false);
-  add("§1 advisory: no allowance → quiet", w({ runUnits: 0 }) === false);
+  // ── §1b the restrictive half is gone ──────────────────────────────────────────────────────────
+  add("§1 gone: no drop advisory, no advisory rule, no tint table in the module", M.advisePreMove === undefined && M.shouldWarnOverRun === undefined && M.RUN_TINT === undefined,
+    JSON.stringify([typeof M.advisePreMove, typeof M.shouldWarnOverRun, typeof M.RUN_TINT]));
+  const gateProbe = await fetch("/modules/cp2020-augmented/module/combat/movement-gate.js", { cache: "no-store" }).then(r => r.status).catch(() => 0);
+  add("§1 gone: the one-move gate file is no longer served", gateProbe === 404, `status ${gateProbe}`);
+  add("§1 gone: no movement advisory handler sits on preMoveToken", !(Hooks.events.preMoveToken ?? []).some(h => h.fn?.__cpMovementAllowance === true || String(h.fn?.name ?? "").includes("Allowance")));
 
   // ── §2 live readers + the real ruler instance ─────────────────────────────────────────────────
   const scene = canvas.scene;
@@ -85,63 +86,64 @@ const r = await p.evaluate(async () => {
   const exp1 = 2 * d;
   add("§2 reader: the distance used this turn is the recorded history (2 squares)", near(after1.usedUnits, exp1) && after1.state === (exp1 < runUnits ? "within" : exp1 === runUnits ? "at" : "over"), JSON.stringify({ after1, exp1, runUnits }));
 
-  // The real ruler instance: tint by cumulative cost, stock otherwise.
+  // The real ruler instance: the stock colour whatever the cumulative cost — no wrap on the style seams.
   const ruler = placeable.ruler;
   const wp = (cost, extra = {}) => ({ measurement: { cost, distance: cost, backward: { cost: d, distance: d } }, cost: d, actionConfig: { visualize: true, teleport: false }, userId: game.user.id, stage: "planned", previous: { stage: "planned" }, next: null, unreachable: false, intermediate: false, explicit: true, ...extra });
   const stock = ruler._getSegmentStyle(wp(Math.max(0, runUnits - d)));
   const tinted = ruler._getSegmentStyle(wp(runUnits + d));
   const atEdge = ruler._getSegmentStyle(wp(runUnits));
   out.notes.styles = { stock, tinted, atEdge };
-  add("§2 ruler: a segment inside the allowance keeps the stock colour", stock.width > 0 && stock.color !== M.RUN_TINT.over && stock.color !== M.RUN_TINT.at, JSON.stringify(stock));
-  add("§2 ruler: a segment past the allowance is tinted over", tinted.color === M.RUN_TINT.over && tinted.width > 0, JSON.stringify(tinted));
-  add("§2 ruler: a segment ending exactly on the allowance is tinted at", atEdge.color === M.RUN_TINT.at, JSON.stringify(atEdge));
+  add("§2 ruler: a segment inside the allowance is stock", stock.width > 0, JSON.stringify(stock));
+  add("§2 ruler: a segment past the allowance keeps the same colour as one inside it (no tint)", tinted.color === stock.color && tinted.width > 0, JSON.stringify({ tinted, stock }));
+  add("§2 ruler: a segment ending exactly on the allowance keeps the stock colour too", atEdge.color === stock.color, JSON.stringify(atEdge));
+  add("§2 ruler: the style seams carry no module wrap", ruler._getSegmentStyle?.__cpMovementAllowance !== true && ruler._getGridHighlightStyle?.__cpMovementAllowance !== true);
   const gridOver = ruler._getGridHighlightStyle(wp(runUnits + d), { i: 0, j: 0, k: 0 });
   const gridHidden = ruler._getGridHighlightStyle(wp(runUnits + d, { unreachable: true }), { i: 0, j: 0, k: 0 });
-  add("§2 ruler: a highlighted square past the allowance is tinted over", gridOver.color === M.RUN_TINT.over && gridOver.alpha > 0, JSON.stringify(gridOver));
+  const gridIn = ruler._getGridHighlightStyle(wp(d), { i: 0, j: 0, k: 0 });
+  add("§2 ruler: a highlighted square past the allowance keeps the colour of one inside it (no tint)", gridOver.color === gridIn.color && gridOver.alpha > 0, JSON.stringify({ gridOver, gridIn }));
   add("§2 ruler: core's own hidden square (alpha 0) stays hidden", !(gridHidden.alpha > 0), JSON.stringify(gridHidden));
 
-  // The readout the label carries: "used / Run" plus a state class, built by the same helper the wrap uses.
+  // The readout the label carries: "used / Run", plain — the state is reported, never a class.
   const ro = M.runReadoutFor(tokenDoc, runUnits + d);
-  add("§2 readout: past the allowance reads used / Run with the over class", typeof ro.text === "string" && ro.text.includes("/") && ro.cssClass === "cp-run-over", JSON.stringify(ro));
+  add("§2 readout: past the allowance reads used / Run, plain, state over", typeof ro.text === "string" && ro.text.includes("/") && ro.cssClass === undefined && ro.state === "over", JSON.stringify(ro));
   const roIn = M.runReadoutFor(tokenDoc, d);
-  add("§2 readout: inside the allowance carries the within class", roIn.cssClass === "cp-run-within", JSON.stringify(roIn));
+  add("§2 readout: inside the allowance reads used / Run, plain, state within", roIn.text.includes("/") && roIn.cssClass === undefined && roIn.state === "within", JSON.stringify(roIn));
   // The real wrap on the real instance, fed a label-complete synthetic waypoint.
   let ctx = null, ctxErr = "";
   try {
     const base = wp(runUnits + d);
     ctx = ruler._getWaypointLabelContext({ ...base, index: 1, elevation: 0, hidden: false, checkpoint: false, ray: { distance: gs }, center: { x: x0, y: y0 }, previous: { ...base, elevation: 0, previous: null, stage: "planned" } }, {});
   } catch (e) { ctxErr = e.message; }
-  add("§2 label: the context the template renders carries used / Run and the state class", !!ctx && String(ctx.cost?.total ?? "").includes("/") && /cp-run-over/.test(ctx.cssClass ?? ""), ctx ? JSON.stringify({ total: ctx.cost?.total, units: ctx.cost?.units, cssClass: ctx.cssClass }) : ctxErr);
+  add("§2 label: the context the template renders carries used / Run and no state class", !!ctx && String(ctx.cost?.total ?? "").includes("/") && !/cp-run-/.test(ctx.cssClass ?? ""), ctx ? JSON.stringify({ total: ctx.cost?.total, units: ctx.cost?.units, cssClass: ctx.cssClass }) : ctxErr);
 
   // Move 2: far enough to cross the allowance → the reader says over.
-  const squaresLeft = Math.max(1, Math.ceil((runUnits - after1.usedUnits) / d) + 1);
-  await tokenDoc.update({ x: x0 + (2 + squaresLeft) * gs, y: y0 }, { animate: false });
-  await sleep(900);
+  // Walk in short legs until the turn's recorded distance crosses the allowance. A leg that gains nothing (a wall,
+  // the scene's edge — 12-23: a wall 27 squares out stopped a single long move at 25 of 29 squares) turns the walk
+  // to the next direction; walking back over ground already covered counts again, since the history sums every leg.
+  const rect = scene.dimensions.sceneRect ?? { x: scene.dimensions.sceneX, y: scene.dimensions.sceneY, width: scene.dimensions.sceneWidth, height: scene.dimensions.sceneHeight };
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]]; let di = 0; const legs = [];
+  for (let i = 0; i < 40 && M.allowanceFor(tokenDoc).state !== "over"; i++) {
+    const [dx, dy] = dirs[di];
+    const nx = tokenDoc.x + dx * 3 * gs, ny = tokenDoc.y + dy * 3 * gs;
+    const inside = nx >= rect.x + gs && nx <= rect.x + rect.width - 2 * gs && ny >= rect.y + gs && ny <= rect.y + rect.height - 2 * gs;
+    if (!inside) { di = (di + 1) % 4; continue; }
+    const before = M.allowanceFor(tokenDoc).usedUnits;
+    await tokenDoc.update({ x: nx, y: ny }, { animate: false });
+    await sleep(700);
+    const gained = M.allowanceFor(tokenDoc).usedUnits - before;
+    legs.push({ dir: `${dx},${dy}`, used: M.allowanceFor(tokenDoc).usedUnits, gained, at: [Math.round((tokenDoc.x - x0) / gs), Math.round((tokenDoc.y - y0) / gs)] });
+    if (!(gained > 0)) di = (di + 1) % 4;
+  }
+  const squaresLeft = legs.length;
   const after2 = M.allowanceFor(tokenDoc);
-  add("§2 reader: a second move past the allowance reads over", after2.state === "over" && after2.usedUnits > runUnits, JSON.stringify({ after2, squaresLeft }));
-
-  // ── §3 the drop-time advisory handler (the preMoveToken wrap), with the referee exemption ──────
-  const warns = [];
-  const origWarn = ui.notifications.warn.bind(ui.notifications);
-  ui.notifications.warn = (m, ...a) => { warns.push(String(m)); return origWarn(m, ...a); };
-  try {
-    const move = { history: { cost: after1.usedUnits }, passed: { cost: runUnits }, pending: { cost: 0 } };
-    const asReferee = M.advisePreMove(tokenDoc, move);
-    add("§3 advisory: the referee's own drop raises nothing", asReferee === undefined && warns.length === 0, JSON.stringify(warns));
-    M.advisePreMove(tokenDoc, move, { isGM: false });
-    add("§3 advisory: a non-referee drop past the allowance raises the notice and never cancels", warns.length === 1 && /\d/.test(warns[0]) && !/CYBERPUNK\./.test(warns[0]), JSON.stringify(warns));
-    warns.length = 0;
-    M.advisePreMove(tokenDoc, { history: { cost: 0 }, passed: { cost: d }, pending: { cost: 0 } }, { isGM: false });
-    add("§3 advisory: a drop inside the allowance is quiet", warns.length === 0, JSON.stringify(warns));
-    add("§3 advisory: the hook is registered", (Hooks.events.preMoveToken ?? []).some(h => String(h.fn?.name ?? h.fn).includes("Allowance") || h.fn?.__cpMovementAllowance === true), (Hooks.events.preMoveToken ?? []).length);
-  } finally { ui.notifications.warn = origWarn; }
+  add("§2 reader: further moves past the allowance read over", after2.state === "over" && after2.usedUnits > runUnits, JSON.stringify({ after2, legs: legs.slice(-4), rect: { w: Math.round(rect.width / gs), h: Math.round(rect.height / gs) } }));
 
   // Encounter ends → inactive again, styles stock again (the negative beside every positive).
   await combat.delete(); await sleep(500);
   const ended = M.allowanceFor(tokenDoc);
   const stockAgain = ruler._getSegmentStyle(wp(runUnits + d));
   add("§2 reader: after the encounter ends the allowance is inactive", ended.active === false, JSON.stringify(ended));
-  add("§2 ruler: after the encounter ends a long segment is stock again", stockAgain.color !== M.RUN_TINT.over, JSON.stringify(stockAgain));
+  add("§2 ruler: after the encounter ends a long segment is still stock", stockAgain.color === stock.color, JSON.stringify(stockAgain));
 
   await tokenDoc.delete().catch(() => {});
   await actor.delete().catch(() => {});

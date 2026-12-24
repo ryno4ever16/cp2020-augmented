@@ -17,9 +17,8 @@
  *
  * WHAT HAPPENS NOW. The move is REFUSED at the source instead. `preUpdateToken` fires only on the
  * client that started the change and returning false there cancels it before anything is sent, so
- * no document is written, nothing is undone, and the toast says why. That is the same shape the
- * combat movement gate (module/combat/movement-gate.js) uses for the once-per-turn rule, and the
- * same shape of thing a Foundry user already meets when a move is not allowed.
+ * no document is written, nothing is undone, and the toast says why. That is the same shape of
+ * thing a Foundry user already meets when a move is not allowed.
  *
  * ⭐ THE IN-HULL HALF OF THE SAME REPORT (user ruling, 2026-08-20: *"refuse too"*). The rule above
  * measured only whether the drop was ON the bodywork, so a rider dragged onto an ENGINE square — or
@@ -78,8 +77,7 @@ const ANNOUNCED = "cp2020RideLockAnnounced";
 
 /**
  * Pure decision: should this token move be refused? Every input is a plain value, so the rule can
- * be read as a table and checked without a running world — the same shape as
- * `shouldBlockMovement` in module/combat/movement-gate.js.
+ * be read as a table and checked without a running world.
  *
  * @param {object}  o
  * @param {boolean} o.aboard             the token is flagged as riding a vehicle

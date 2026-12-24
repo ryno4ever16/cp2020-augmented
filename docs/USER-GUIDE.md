@@ -35,6 +35,11 @@ Re-post the card any time from the console with `game.cpAugmented.migrations.wea
 
 ## 2. Combat automation (stub — expand after wave)
 
+**Movement.** During a started encounter the token ruler's label reads the distance a figure has moved
+this turn against its Run (MA × 3 m) as *used / Run*. That is all the module says about movement:
+nothing is refused, coloured or warned about — the referee adjudicates, and Core p.99 lists the move
+itself among a round's actions.
+
 Fire from a weapon's sheet or macro → the shot resolves, draws, and sounds → the **Apply Damage**
 window opens after the on-screen action. Per-hit rows show location, SP, and damage; each row
 expands to a full math breakdown naming every SP source (armor layers, cover, AP effects, BTM).
