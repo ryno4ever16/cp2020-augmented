@@ -163,6 +163,11 @@ item live, so editing it in the sidebar changes the shelf and deleting it emptie
 also appear in the full catalog, under *World items* in the Compendiums section. Items on a character
 sheet cannot be dragged in; drag from the sidebar or a compendium instead.
 
+**The shotgun shelf.** A shotgun's ammunition row offers the shells the books print — shot, AP, flechette, slug,
+stundart, APFSDS, flare, flash-bang, gas, HE, smoke, stingers and thermite — at the printed prices (a shell priced per
+round is that price times the box of twelve). A shell whose special effect is not yet automated fires as the pattern
+the shotgun already fires, and the box you buy carries the book's own line in its notes so you can rule it by hand.
+
 **Clothing is priced as printed.** The base fashion pack lists each garment at each style — Generic
 Chic, Leisurewear/Urban Flash, Businesswear, High Fashion — at the book's price for that style, so the
 shop applies no separate style multiplier.

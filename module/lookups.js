@@ -277,27 +277,54 @@ export const CALIBERS = {
 export const AMMO_MODIFIERS = {
   standard:    { label: "Standard",          costMult: 1,     mech: { armorMultSoft: 1,   armorMultHard: 1,   penDamageMult: 1,   bonusDamageFormula: "" } },
   ap:          { label: "Armor-Piercing",    costMult: 3,     families: ["firearm", "shotgun"], mech: { armorMultSoft: 0.5, armorMultHard: 0.5, penDamageMult: 0.5, bonusDamageFormula: "" } },
-  hollowPoint: { label: "Hollow-Point",      costMult: 1.125, families: ["firearm", "shotgun"], mech: { armorMultSoft: 2,   armorMultHard: 2,   penDamageMult: 1.5, bonusDamageFormula: "" } },
-  api:         { label: "Armor-Piercing Incendiary", costMult: 4, families: ["firearm", "shotgun"], mech: { armorMultSoft: 0.5, armorMultHard: 0.5, penDamageMult: 0.5, dotEnabled: true, dotTurns: 2, dotDamageFormula: "1d6", dotType: "fire" } },
-  dualPurpose: { label: "Dual-Purpose",      costMult: 4,     families: ["firearm", "shotgun"], mech: { armorMultSoft: 0.5, armorMultHard: 0.5, penDamageMult: 0.5, bonusDamageFormula: "" } },
-  rubber:      { label: "Rubber",            costMult: 0.333, families: ["firearm", "shotgun"], mech: { armorMultSoft: 1,   armorMultHard: 1,   penDamageMult: 0.5, stunSaveOnHit: true } },
-  flechette:   { label: "Flechette",         costMult: 5,     families: ["firearm", "shotgun"], mech: { armorMultSoft: 0.25, armorMultHard: 0.25, penDamageMult: 0.5, spreadMode: "flechette" } },
-  safety:      { label: "Safety",            costMult: 6,     families: ["firearm", "shotgun"], mech: { armorMultSoft: 2,   armorMultHard: 2,   penDamageMult: 3 } },
-  brassCased:  { label: "Brass-cased",       costMult: 2, costMultBlackhands: 3, families: ["firearm", "shotgun"], mech: {} },
+  hollowPoint: { label: "Hollow-Point",      costMult: 1.125, families: ["firearm"], mech: { armorMultSoft: 2,   armorMultHard: 2,   penDamageMult: 1.5, bonusDamageFormula: "" } },
+  api:         { label: "Armor-Piercing Incendiary", costMult: 4, families: ["firearm"], mech: { armorMultSoft: 0.5, armorMultHard: 0.5, penDamageMult: 0.5, dotEnabled: true, dotTurns: 2, dotDamageFormula: "1d6", dotType: "fire" } },
+  dualPurpose: { label: "Dual-Purpose",      costMult: 4,     families: ["firearm"], mech: { armorMultSoft: 0.5, armorMultHard: 0.5, penDamageMult: 0.5, bonusDamageFormula: "" } },
+  rubber:      { label: "Rubber",            costMult: 0.333, families: ["firearm"], mech: { armorMultSoft: 1,   armorMultHard: 1,   penDamageMult: 0.5, stunSaveOnHit: true } },
+  // Shotgun flechettes are their own printed shell — "8eb apiece … 4D6AP, armor and damage ×1/4" (Blackhand's p.46 /
+  // Chromebook 2 p.47) — priced per round for the shotgun family; the generic Kendachi flechette (5× basic) is the bullet.
+  flechette:   { label: "Flechette",         costMult: 5,     costPerRoundByFamily: { shotgun: 8 }, families: ["firearm", "shotgun"], mech: { armorMultSoft: 0.25, armorMultHard: 0.25, penDamageMult: 0.5, spreadMode: "flechette" } },
+  safety:      { label: "Safety",            costMult: 6,     families: ["firearm"], mech: { armorMultSoft: 2,   armorMultHard: 2,   penDamageMult: 3 } },
+  brassCased:  { label: "Brass-cased",       costMult: 2, costMultBlackhands: 3, families: ["firearm"], mech: {} },
   // D4 arrow loads (arrow/crossbow family only). Broadhead/Spinner "act as a knife for armor
   // penetration" → past-armor damage ×2 / ×3; Target arrows halve all armor SP.
   broadhead:   { label: "Broadhead",         costMult: 1,     families: ["arrow"], mech: { penDamageMult: 2 } },
   spinner:     { label: "Spinner",           costMult: 1,     families: ["arrow"], mech: { penDamageMult: 3 } },
   target:      { label: "Target",            costMult: 1,     families: ["arrow"], mech: { armorMultSoft: 0.5, armorMultHard: 0.5 } },
   // D4 shotgun load (shotgun family only). Stundart shell: -2 to the target's Stun save.
-  stundart:    { label: "Stundart",          costMult: 1,     families: ["shotgun"], mech: { stunSaveOnHit: true, stunSaveMod: -2 } },
+  stundart:    { label: "Stundart",          costMult: 1,     costPerRound: 5, families: ["shotgun"], mech: { stunSaveOnHit: true, stunSaveMod: -2 },
+                 printed: "Stundart (Blackhand's p.46): a capacitor dart from any shotgun or 25mm launcher, to 100 m; -2 to Stun Saves; penetrates soft armor up to 10 SP. 20eb per pack of four." },
   // ⭐ THE SINGLE-PROJECTILE SHELL. The registry models ONE shotgun caliber — "00", labelled
   // "00 Buck / Slug" — so the cartridge cannot say which of the two is in the chamber, and the
   // pattern rule below reads the SHELL's default (buckshot) off that caliber. A slug is therefore
   // expressed as a LOAD, which is also what it physically is: the same hull, a different projectile.
   // `spreadMode: "slug"` is the whole mechanic — spreadModeForAmmo reads it and hands the shot back
   // to the ordinary single-target flow (CP2020 p.109 AP behaviour is the modifier's own business).
-  slug:        { label: "Slug",              costMult: 1,     families: ["shotgun"], mech: { spreadMode: "slug" } },
+  slug:        { label: "Slug",              costMult: 1,     families: ["shotgun"], mech: { spreadMode: "slug" },
+                 printed: "Slug (Core p.108, Blackhand's p.46): one rigid-core bullet instead of shot; 3D6+1 (20 ga), 4D6+2 (12 ga), 5D6+3 (10 ga) at all ranges, no pattern; AP, and damage that penetrates hard armor is not halved." },
+  // ── THE SHOTGUN'S PRINTED SHELLS (Blackhand's Street Weapons 2020 p.46; Chromebook 2 p.47 / Home of the Brave) ──
+  // User ruling 2026-12-23: the shelf lists what the books print for a shotgun, at the printed price, first; the
+  // mechanics each shell describes come later (`pending: true` = not modelled yet — the shell fires as the pattern the
+  // caliber already fires, and the bought box carries the book's line in its notes so the table can rule by hand).
+  // Prices are per round where the book prints them so (`costPerRound`, × the box of 12); a book range is its midpoint.
+  apfsds:      { label: "APFSDS",            costPerRound: 10,  families: ["shotgun"], mech: {}, pending: true,
+                 printed: "APFSDS (Blackhand's p.46): a 5.5 mm fin-stabilised discarding-sabot penetrator from a 12 or 10 ga shotgun; 6D6 AP; effective range 25 m. 10eb per round." },
+  flare:       { label: "Flare",             costPerRound: 1.1, families: ["shotgun"], mech: {}, pending: true,
+                 printed: "Flare (Blackhand's p.46): lights a 30 m diameter; fired as a regular shell, 2D6+2 and 1D6/2 fire damage per round. 25–30eb per box of 25." },
+  flashBang:   { label: "Flash-Bang",        costPerRound: 1.3, families: ["shotgun"], mech: {}, pending: true,
+                 printed: "Flash-Bang (Blackhand's p.46): a small flash-bang: within 2 m (5 m indoors) a Stun/Shock Save and a Difficulty 20 REF test or stunned one turn and blinded two; anti-dazzle negates the flash; self-detonates at 25 m. 30–35eb per box of 25." },
+  gasShell:    { label: "Gas",               costPerRound: 5,   families: ["shotgun"], mech: {}, pending: true,
+                 printed: "Gas (Blackhand's p.46): a gas pellet affecting everyone within 1–2 m of the burst as a dose of the agent loaded. Tear or nausea 5eb per round; hallucinogen or sleep 10eb; biotoxin 25eb (military only)." },
+  heShell:     { label: "HE",                costPerRound: 5,   families: ["shotgun"], mech: {}, pending: true,
+                 printed: "HE (Blackhand's p.46): high explosive; 4D6 in a 1/2 m radius per shell. 5eb per round." },
+  smoke:       { label: "Smoke",             costPerRound: 0.7, families: ["shotgun"], mech: {}, pending: true,
+                 printed: "Smoke (Blackhand's p.46): no damage; obscures a 3 m circle with dense smoke. 15–20eb per box of 25." },
+  // Stingers are the shotgun's less-than-lethal shell; until their own rule is modelled they fire as the rubber round does
+  // (the same printed words: "damage is Stun only beyond 3m"), so a referee who loaded Rubber before loses nothing.
+  stingers:    { label: "Stingers",          costPerRound: 0.6, families: ["shotgun"], mech: { armorMultSoft: 1, armorMultHard: 1, penDamageMult: 0.5, stunSaveOnHit: true }, pending: true,
+                 printed: "Stingers (Blackhand's p.46): 12 ga — damage is Stun only beyond 3 m, 4D6 under it; 10 ga — Stun only beyond 9 m, 5D6 under it. 15eb (12 ga) or 20eb (10 ga) per box of 25." },
+  thermite:    { label: "Thermite",          costPerRound: 30,  families: ["shotgun"], mech: {}, pending: true,
+                 printed: "Thermite (Blackhand's p.46): a narrow spray (half a pattern's width) of burning metal; 8D6 AP, healed at 1/3 the normal rate; every thermite shell over five through one barrel adds a 1-in-10 chance of ruining it. 30eb per round." },
   // ⭐ THE FLAMETHROWER'S ONE LOAD (user ruling 2026-10-31): a flame weapon fires napalm whatever its fuel item says
   // — the seam replaces the fuel's load fields with the weapon's own flame statement (combat/flame.js), so these
   // mech values are what a bought fuel item SHOWS on its sheet, not what fires: the burn that fires is the
@@ -565,9 +592,14 @@ export function getModifierCostMult(modifierId) {
   return Number(mod.costMult) || 1;
 }
 
-/** Price for one box of (caliber + modifier). */
+/** Price for one box of (caliber + modifier). A load the books price PER ROUND (`costPerRound`, or per family —
+ *  the shotgun's flechette shell) is priced as that × the box; every other load multiplies the caliber's box price. */
 export function getAmmoBoxPrice(caliberId, modifierId) {
-  return Math.round(getCaliberBox(caliberId).price * getModifierCostMult(modifierId));
+  const box = getCaliberBox(caliberId);
+  const mod = AMMO_MODIFIERS[modifierId] ?? AMMO_MODIFIERS.standard;
+  const perRound = Number(mod.costPerRoundByFamily?.[caliberFamily(caliberId)] ?? mod.costPerRound);
+  if (Number.isFinite(perRound) && perRound > 0) return Math.round(perRound * box.box);
+  return Math.round(box.price * getModifierCostMult(modifierId));
 }
 
 // Known data aliases/typos -> canonical caliber id. The Core rulebook prints the FN-FAL as

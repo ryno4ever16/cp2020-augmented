@@ -118,7 +118,10 @@ export async function purchaseAmmo(actor, { caliber, modifier = "standard", boxe
           ammoType: caliber,
           quantity: totalRounds,
           boxSize: Number(box.box) || 1,
-          boxCost: unitPrice
+          boxCost: unitPrice,
+          // A load the books describe but the engine does not yet model (lookups.js `pending`) carries the book's own
+          // line on the box, so the table can rule by hand until it is wired.
+          ...(AMMO_MODIFIERS[modifier]?.printed ? { notes: AMMO_MODIFIERS[modifier].printed } : {})
         },
         ammoModifierSystemFields(modifier),
         { inplace: false }
