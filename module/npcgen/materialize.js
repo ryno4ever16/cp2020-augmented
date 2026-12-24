@@ -330,7 +330,8 @@ export async function loadCatalogDoc(key) {
   const packId = key.slice(0, i);
   const itemId = key.slice(i + 1);
   try {
-    const doc = await game.packs.get(packId)?.getDocument(itemId);
+    // "Item.<id>" is a WORLD item the referee stocked from the Items sidebar (shop/catalog.js WORLD_SOURCE).
+    const doc = packId === "Item" ? (game.items.get(itemId) ?? null) : await game.packs.get(packId)?.getDocument(itemId);
     if (!doc) console.warn(`${SCOPE} | npcgen: catalog row ${key} has no document (pack trimmed?)`);
     return doc ?? null;
   } catch (e) {

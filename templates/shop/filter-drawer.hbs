@@ -89,6 +89,40 @@
         </div>
         {{/if}}
 
+        {{#if drawer.packs.show}}
+        {{!-- COMPENDIUMS (GM only): which packs stock the catalog at all — a different question from the eyes
+              above, which decide what PLAYERS see of a book that is in. One flex row per pack, the checkbox
+              first; the count is the rows that pack puts on the shelves. Refresh rebuilds the index now. --}}
+        <div class="cp-drawer-section cp-catalog-packs{{#if drawer.packs.expanded}} cp-expanded{{/if}}">
+            {{!-- Collapsed by default: one line, so the Books list above keeps its room. The caret is the
+                  same disclosure the category groups use, remembered browser-locally like theirs. --}}
+            <div class="cp-packs-head">
+                <button type="button" class="cp-cat-expand cp-packs-expand"
+                        title="{{#if drawer.packs.expanded}}{{localize "CYBERPUNK.CatalogGroupCollapse"}}{{else}}{{localize "CYBERPUNK.CatalogGroupExpand"}}{{/if}}">
+                    <i class="fa-solid {{#if drawer.packs.expanded}}fa-caret-down{{else}}fa-caret-right{{/if}}"></i>
+                </button>
+                <h4 class="cp-drawer-subtitle">{{localize "CYBERPUNK.CatalogPacks"}}</h4>
+                <button type="button" class="cp-packs-refresh" title="{{localize "CYBERPUNK.CatalogPacksRefreshHint"}}"><i class="fa-solid fa-rotate"></i> {{localize "CYBERPUNK.CatalogPacksRefresh"}}</button>
+            </div>
+            <div class="cp-packs-body">
+            <p class="cp-books-hint">{{localize "CYBERPUNK.CatalogPacksHint"}}</p>
+            <div class="cp-src-scroll cp-packs-scroll">
+                {{#each drawer.packs.groups as |g|}}
+                <div class="cp-src-group-label cp-pack-group-label">{{g.label}}</div>
+                <div class="cp-pack-list">
+                    {{#each g.packs as |pk|}}
+                    <label class="cp-pack-row{{#unless pk.enabled}} cp-pack-off{{/unless}}" title="{{pk.id}}">
+                        <input type="checkbox" class="cp-pack-toggle" data-pack="{{pk.id}}" {{#if pk.enabled}}checked{{/if}}/>
+                        <span class="cp-pack-name">{{pk.label}}</span><span class="cp-pack-count">{{pk.count}}</span>
+                    </label>
+                    {{/each}}
+                </div>
+                {{/each}}
+            </div>
+            </div>
+        </div>
+        {{/if}}
+
         <div class="cp-drawer-section cp-drawer-opts">
             <label class="cp-catalog-srctoggle" title="{{localize "SETTINGS.ShopShowSourceHint"}}">
                 <input type="checkbox" class="cp-catalog-showsource" {{#if showSource}}checked{{/if}}/> {{localize "CYBERPUNK.CatalogShowSource"}}

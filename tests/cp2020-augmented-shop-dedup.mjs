@@ -123,19 +123,28 @@ try {
     on.labelled.join(" | ") === "Digital Recorder (cyberlimb built-in) | Digital Recorder (implant) | Digital Recorder (handheld) | Audio/Video Recorder (cyberlimb built-in) | Audio/Video Recorder (implant) | Cybermodem (cyberlimb built-in) | Cybermodem (basic deck, used) | Cybermodem (basic deck, new) | Cyberlimbed Deck (basic) | Cyberlimbed Deck (cellular)"
       && on.stillShared.length === 0, `${on.labelled.join(" | ")} ; still shared: ${on.stillShared.join(", ")}`);
   check("B1 the full index still holds the scraped packs' records", on.indexScraped > 100, `${on.indexScraped} records`);
-  check("B2 every `duplicateOf` names a record that exists", on.dupRecords === 4 && on.dupTargetsExist === true, `${on.dupRecords} marked, targets exist: ${on.dupTargetsExist}`);
+  check("B2 every `duplicateOf` names a record that exists", on.dupRecords === 5 && on.dupTargetsExist === true, `${on.dupRecords} marked, targets exist: ${on.dupTargetsExist}`);
   check("B4 the Core muscle lace is offered once at 1500 and its Chromebook 4 tier-II copy is marked, off the shelf, tiers I and III kept",
     on.lace.core.join() === "Muscle and Bone Lace|1500" && on.lace.tier2Shelf === 0 && on.lace.tier2Index === "cyberpunk2020.cyberware-old.W9lGAar8fYg3SYZh"
       && on.lace.tiers13.join(" ; ") === "Advanced Muscle and Bone Lace I|1000 ; Advanced Muscle and Bone lace III|3000", JSON.stringify(on.lace));
   check("B3 a shop stocking an item from a hidden pack still resolves it", on.vendor?.available === true && on.vendor.name === on.vendor.expected, JSON.stringify(on.vendor));
 
+  // ⏪ 2026-12-23: the hide switch governs the Compendium sidebar's player ownership only. The SHELVES follow the
+  // referee's Compendiums list (settings.js catalogPackSources; the base add-on packs are off by default), so
+  // flipping the hide switch changes nothing on the shelf, and turning the two packs ON in that list brings
+  // their rows back — second copies still excepted.
   await setHide(false);
+  const hideOff = await snapshot();
+  check("C1 hide off: the shelf is unchanged (the Compendiums list decides, not the hide switch)", hideOff.fromScraped === 0 && hideOff.rows === on.rows, `${hideOff.fromScraped} from the scraped packs, ${hideOff.rows} rows (was ${on.rows})`);
+  const priorSources = await p.evaluate(() => game.settings.get("cp2020-augmented", "catalogPackSources"));
+  await p.evaluate(async () => { await game.settings.set("cp2020-augmented", "catalogPackSources", { "cyberpunk2020.pistols-add": true, "cyberpunk2020.rifles-add": true }); await new Promise(res => setTimeout(res, 2500)); });
   const off = await snapshot();
-  check("C1 hide off: the scraped packs' rows are offered again", off.fromScraped > 0 && off.rows === on.rows + off.fromScraped, `${off.fromScraped} rows back, ${off.rows} in all (was ${on.rows})`);
+  check("C1b the two packs turned on in the Compendiums list: their rows are offered again", off.fromScraped > 0 && off.rows === on.rows + off.fromScraped, `${off.fromScraped} rows back, ${off.rows} in all (was ${on.rows})`);
   check("C2 the marked second copies stay off the shelves either way", off.withDuplicateOf === 0, `${off.withDuplicateOf}`);
+  await p.evaluate(async (v) => { await game.settings.set("cp2020-augmented", "catalogPackSources", v ?? {}); await new Promise(res => setTimeout(res, 2500)); }, priorSources);
   await setHide(true);
   const again = await snapshot();
-  check("C3 hide back on: gone again, same shelf as before", again.fromScraped === 0 && again.rows === on.rows, `${again.rows} rows, ${again.fromScraped} from the scraped packs`);
+  check("C3 the list restored: gone again, same shelf as before", again.fromScraped === 0 && again.rows === on.rows, `${again.rows} rows, ${again.fromScraped} from the scraped packs`);
 } finally {
   await p.evaluate(async (v) => {
     for (const app of [...foundry.applications.instances.values()]) if (typeof app._filterRows === "function") { try { await app.close({ animate: false }); } catch { /* gone */ } }

@@ -318,6 +318,13 @@ export const DATA_CORRECTIONS = {
   },
   "cyberpunk2020.rifles-add": {
     qzZ9KgXMqlWkfZ8B: { patch: { accuracy: 4 } },  // FR-F6 (book WA 4)
+    // Arasaka Rapid Assault 12 (community report 2026-12-14): a second record of the core autoshotgun the base's
+    // own `shotguns` pack carries as "Arasaka Rapid Assault Shot 12" (Tq1XUDo1GXYdCvHv). Core p.61 prints
+    // `SHT -1 N C 4D6 (00) 20 10 ST`; this copy shipped as a Rifle with ROF 2, a "CAL12" ammunition type, no
+    // magazine and blank concealability/availability. The shop offers the core record only (`duplicateOf`); a
+    // copy made from this one gets the book's figures. Blackhand's prints the rate as 2/10, hence rofSemi 2 —
+    // the same reading the core record carries below.
+    vLW1fJoQXjzprj1N: { duplicateOf: "cyberpunk2020.shotguns.Tq1XUDo1GXYdCvHv", rofSemi: 2, patch: { weaponType: "Shotgun", concealability: "ConcealNoHide", availability: "Common", ammoType: "00", shots: 20, shotsLeft: 20, rof: 10, rofSemi: 2 } },
     // Federated Arms Tech-Assault (Solo of Fortune: "SMG +1 J E 1D6 (.22) 30 10/30 UR 100m",
     // community-reported 2026-08-06, verified against the printed line). Pack shipped it as a
     // 6mm rifle: type/skill/caliber/damage all diverge, concealability was blank, and

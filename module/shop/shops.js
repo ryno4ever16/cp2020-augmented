@@ -14,7 +14,7 @@
  *   items: { [sourceKey]: ShopItem }      // sourceKey = "packId.itemId"
  * }
  * ShopItem = { price: number|null, unlimited: boolean, qty: number, style: string|null }
- *   style = a FASHION_STYLES key (clothing only — Gear/Fashion); null = Generic (×1) / not clothing.
+ *   style = LEGACY (the clothing style tier, retired 2026-12-23 — clothing is priced as printed); kept on read, never applied.
  */
 
 const SCOPE = "cp2020-augmented";

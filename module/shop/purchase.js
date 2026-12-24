@@ -68,24 +68,10 @@ export function resolveCatalogPrice(rawCost, itemId, overrides, { preferOverride
   return { price: null, purchasable: false, source: "none" };
 }
 
-/**
- * Fashion style multipliers applied at purchase to style-priced (clothing) items.
- * Core 2020 Gear-List fashion pricing ([[core-rules-reference]] #1). `key` is stored; `mult`
- * multiplies the unit price; `label` is the stable English display label (localized at the render
- * edge — see catalog.js `shopStyleLabel`, keyed off `key`; this table stays i18n-free for the unit tests).
- */
-export const FASHION_STYLES = [
-  { key: "generic",    label: "Generic",     mult: 1 },
-  { key: "leisure",    label: "Leisure",     mult: 2 },
-  { key: "urbanflash", label: "Urban Flash", mult: 2 },
-  { key: "business",   label: "Businesswear", mult: 3 },
-  { key: "highfashion", label: "High Fashion", mult: 4 }
-];
-
-/** Price multiplier for a stored style key (unknown/empty → ×1, i.e. Generic). */
-export function styleMultOf(key) { return FASHION_STYLES.find(s => s.key === key)?.mult ?? 1; }
-/** Stable English display label for a stored style key (unknown/empty → ""). Localize via catalog.js `shopStyleLabel`. */
-export function styleLabelOf(key) { return FASHION_STYLES.find(s => s.key === key)?.label ?? ""; }
+// ⏪ The clothing STYLE TABLE (Generic ×1 … High Fashion ×4, Core p.66) stood here until 2026-12-23 and is RETIRED:
+// the base `fashion` pack already lists every garment at every style's printed price — the book's base-times-style
+// arithmetic, done once — so the shop's tier multiplied a printed price a second time (community report 12-16).
+// Clothing is priced as printed. A `style` left on an old shop stock entry is read and ignored (shops.js).
 
 /**
  * Shopping purchase engine — the generic GEAR path ([[shopping-design]]).

@@ -138,8 +138,27 @@ at the start of the round; a later one is accepted with a warning. Both clear wh
 
 GM opens the shop, players buy from the compendium-backed catalog with live pricing and GM
 curation (supplement visibility, price overrides). First open of a session stocks the shelves
-(brief loading panel). Two legacy bulk-import packs are hidden from players by default
-(reversible world setting).
+(brief loading panel).
+
+**Which compendiums stock the catalog** is the GM's choice. The **Compendiums** section at the bottom
+of the shop's filter drawer lists every Item compendium in the installation, your world's own included,
+each with a checkbox and the number of rows it puts on the shelves. Everything is on except the base
+system's four add-on packs (bulk imports that repeat core weapons), which stay off until you tick them.
+A compendium you create later, and anything you add to or change in one, reaches the shelves on its
+own — no reload; **Refresh** rebuilds the catalog on demand. The separate *Hide the Pistols-Add /
+Rifles-Add compendiums from players* setting only governs the Compendium sidebar.
+
+**Your own items on a shelf.** In a shop's builder, drag an item onto the **Vendor** tray from the Items
+sidebar or from any compendium. A compendium item is stocked as that record. A world item that was
+imported from a compendium is stocked as the record it came from. Any other world item — your homebrew —
+is stocked as itself: it is marked as a catalog source, keyed by its own id, and the shelf follows the
+item live, so editing it in the sidebar changes the shelf and deleting it empties the row. Such items
+also appear in the full catalog, under *World items* in the Compendiums section. Items on a character
+sheet cannot be dragged in; drag from the sidebar or a compendium instead.
+
+**Clothing is priced as printed.** The base fashion pack lists each garment at each style — Generic
+Chic, Leisurewear/Urban Flash, Businesswear, High Fashion — at the book's price for that style, so the
+shop applies no separate style multiplier.
 
 ## 6. Weapon & ammo effects (stub — see FX-RAIL for the full visual reference)
 

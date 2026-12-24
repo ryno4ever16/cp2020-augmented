@@ -1,10 +1,10 @@
-import { buyItem, FASHION_STYLES, styleMultOf, resolveCatalogPrice, isValidPrice } from "./purchase.js";
-import { correctionFor, correctedCost } from "../data-corrections.js";
+import { buyItem, resolveCatalogPrice, isValidPrice } from "./purchase.js";
+import { correctionFor, correctedCost, parseCompendiumSource } from "../data-corrections.js";
 import { buyAndInstallCyberware, askCyberwareChoice, resolveInstallRequest, isSlottedChip } from "../cyberware/install.js";
 import { classifyService, payOneOffService } from "./services.js";
 import { classifySupplement, shortSupplement, isVisibleTo, knownOfficialSupplements, knownNoncanonSources } from "./supplements.js";
-import { categoryOfPack, resolveCategory, CATEGORIES, EXCLUDED_TYPES, catalogPacks } from "./categories.js";
-import { shoppingEnabled, shopBuySource, shopSourceConfig, shopShowSource, shopAllowHomebrew, getShopPriceOverrides, setShopPriceOverride, hiddenScrapedPackIds } from "../settings.js";
+import { categoryOfPack, resolveCategory, CATEGORIES, EXCLUDED_TYPES, EXCLUDED_PACKS, catalogPacks, catalogPackGroup } from "./categories.js";
+import { shoppingEnabled, shopBuySource, shopSourceConfig, shopShowSource, shopAllowHomebrew, getShopPriceOverrides, setShopPriceOverride, catalogPackEnabled, setCatalogPackEnabled } from "../settings.js";
 import { glyphForIndexEntry } from "../item-glyphs.js";
 import { shimmerWindow } from "../shimmer.js";
 import { isShopSetupMode, toggleShopSetupMode } from "./setup-mode.js";
@@ -15,15 +15,15 @@ import { getCalibers, getCaliberBox, getAmmoBoxPrice, modifiersForCaliber, ammoC
 import { purchaseAmmo, canBuyAmmo } from "./buy-ammo.js";
 import { isPrimaryGMSession } from "../gm-session-primary.js";
 import {
-  getShop, listShops, shopsVisibleTo, createShop, updateShop, deleteShop, duplicateShop,
+  getShop, getShops, listShops, shopsVisibleTo, createShop, updateShop, deleteShop, duplicateShop,
   addShopItem, addShopItems, removeShopItem, clearShopItems, setShopItem, setAllShopStock, decrementShopStock,
   normalizeShopItem, effectivePrice
 } from "./shops.js";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-// ── Render-edge i18n for the (pure, English) shop taxonomy + fashion tables ──────────────────────────
-// CATEGORIES (categories.js) and FASHION_STYLES (purchase.js) stay i18n-free + unit-tested — their keys
+// ── Render-edge i18n for the (pure, English) shop taxonomy ──────────────────────────
+// CATEGORIES (categories.js) stays i18n-free + unit-tested — its keys
 // are STABLE English identities (matched against item category/sub and stored on shop items). We map those
 // identities to label keys HERE, at the render edge, so localization never enters the pure data (the
 // pure/impure boundary: no game.i18n in unit-tested code). Unknown keys fall back to the English identity
@@ -53,19 +53,10 @@ const SHOP_SUB_LABEL_KEYS = {
   Military: "CYBERPUNK.ShopSubMilitary", ACPA: "CYBERPUNK.ShopSubACPA",
   Unclassified: "CYBERPUNK.ShopSubUnclassified",
 };
-const SHOP_STYLE_LABEL_KEYS = {
-  generic: "CYBERPUNK.ShopStyleGeneric", leisure: "CYBERPUNK.ShopStyleLeisure",
-  urbanflash: "CYBERPUNK.ShopStyleUrbanFlash", business: "CYBERPUNK.ShopStyleBusiness",
-  highfashion: "CYBERPUNK.ShopStyleHighFashion",
-};
 /** Localized top-category label (falls back to the English identity). */
 const shopCatLabel = (key) => SHOP_CAT_LABEL_KEYS[key] ? game.i18n.localize(SHOP_CAT_LABEL_KEYS[key]) : key;
 /** Localized sub-type label (falls back to the English identity). */
 const shopSubLabel = (sub) => SHOP_SUB_LABEL_KEYS[sub] ? game.i18n.localize(SHOP_SUB_LABEL_KEYS[sub]) : sub;
-/** Localized fashion-style label for a style key (unknown/empty → ""). */
-const shopStyleLabel = (styleKey) => SHOP_STYLE_LABEL_KEYS[styleKey] ? game.i18n.localize(SHOP_STYLE_LABEL_KEYS[styleKey]) : "";
-/** Fashion styles with localized labels for the render context: [{key,label,mult}]. */
-const shopFashionStyleOptions = () => FASHION_STYLES.map(s => ({ key: s.key, label: shopStyleLabel(s.key), mult: s.mult }));
 /** "1 item" / "4 items". Foundry's i18n layer has no plural rule, so the choice is made here and the
  *  two forms are separate strings — which is also what a translator needs. */
 const itemCountLabel = (n) => game.i18n.format(n === 1 ? "CYBERPUNK.ShopItemCountOne" : "CYBERPUNK.ShopItemCountMany", { n });
@@ -241,11 +232,78 @@ function splitSourceKey(sk) {
   return i < 0 ? [sk, ""] : [sk.slice(0, i), sk.slice(i + 1)];
 }
 
+/**
+ * THE WORLD'S OWN ITEMS AS A CATALOG SOURCE (2026-12-23; community report 12-16: a homebrew item dragged from the
+ * Items sidebar onto a shop's stock tray lit the tray and stocked nothing — stock keys were compendium keys only).
+ * A world Item the referee stocks is keyed by its own uuid, "Item.<id>": the "pack" half of that key is the
+ * literal `Item`, so every reader that splits a key keeps working, and `resolveSourceDoc` answers it from the
+ * world collection instead of a pack. The item is the row's source — no copy — so the shelves follow its edits.
+ * Which world items count: those flagged by a tray drop, plus any a shop already stocks (a flag lost to an
+ * import or a copy never strands a shelf).
+ */
+export const WORLD_SOURCE = "Item";
+const FLAG_CATALOG = "catalog";
+function worldItemInCatalog(item) {
+  if (!item || item.pack || item.parent || item.documentName !== "Item") return false;
+  if (item.getFlag?.(SCOPE, FLAG_CATALOG) === true) return true;
+  const key = `${WORLD_SOURCE}.${item.id}`;
+  return Object.values(getShops()).some(sh => !!sh.items?.[key]);
+}
+/** The document behind a stock key's two halves: a compendium record, or the world's own Item. */
+export async function resolveSourceDoc(packId, itemId) {
+  if (packId === WORLD_SOURCE) return game.items.get(itemId) ?? null;
+  try { return (await game.packs.get(packId)?.getDocument(itemId)) ?? null; } catch { return null; }
+}
+/** The short pack name categories and services are mapped by; "" for a world item (its own data decides). */
+function sourcePackName(packId) { return packId === WORLD_SOURCE ? "" : (game.packs.get(packId)?.metadata?.name ?? ""); }
+
+/** Does a drag carry something the stock tray can take — a catalog row's key, or a document payload? Read from
+ *  the transfer's TYPES: the data itself is sealed during dragover. */
+function dropCarriesStock(ev) { const t = [...(ev.dataTransfer?.types ?? [])]; return t.includes("text/cp-sourcekey") || t.includes("text/plain"); }
+/** The JSON payload of a document drag (the Items sidebar, a compendium, a sheet), or null. */
+function dropPayload(ev) { try { const raw = ev.dataTransfer?.getData("text/plain"); return raw ? JSON.parse(raw) : null; } catch { return null; } }
+/**
+ * THE STOCK KEY FOR A DROPPED DOCUMENT — the ladder, in order:
+ *   1. an item in a compendium → that record's key (any Item compendium; a pack the referee has left out of the
+ *      catalog still resolves for a shop that stocks it);
+ *   2. a world item imported FROM a compendium record that still exists → that record's key (the shelf stays tied
+ *      to the book entry rather than to a copy of it);
+ *   3. any other world item → the item itself: flagged as a catalog source, indexed, keyed "Item.<id>".
+ * An item on a character sheet is refused with a notice naming where to drag from; anything that is not an Item
+ * is refused. Returns the key, or null.
+ */
+export async function stockKeyForDrop(data) {
+  const refuse = (key) => { ui.notifications?.warn(game.i18n.localize(`CYBERPUNK.${key}`)); return null; };
+  if (!data || data.type !== "Item" || typeof data.uuid !== "string") return refuse("ShopDropNotAnItem");
+  const parsed = foundry.utils.parseUuid(data.uuid);
+  const docId = parsed?.id ?? parsed?.documentId ?? null;
+  if (!docId) return refuse("ShopDropNotAnItem");
+  if (parsed.embedded?.length) return refuse("ShopDropEmbedded");
+  if (data.uuid.startsWith("Compendium.")) {
+    const pack = game.packs.get(parsed.collection?.collection ?? parsed.collection?.metadata?.id ?? "");
+    if (!pack || pack.metadata?.type !== "Item" || EXCLUDED_PACKS.has(pack.metadata?.name)) return refuse("ShopDropNotAnItem");
+    return `${pack.collection}.${docId}`;
+  }
+  const item = game.items.get(docId);
+  if (!item) return refuse("ShopDropNotAnItem");
+  const origin = parseCompendiumSource(item._stats?.compendiumSource);
+  if (origin) {
+    const pack = game.packs.get(origin.packId);
+    if (pack?.metadata?.type === "Item" && !EXCLUDED_PACKS.has(pack.metadata?.name) && pack.index.has(origin.itemId)) return `${origin.packId}.${origin.itemId}`;
+  }
+  if (item.getFlag(SCOPE, FLAG_CATALOG) !== true) await item.setFlag(SCOPE, FLAG_CATALOG, true);
+  clearCatalogIndexCache(); await getCatalogIndex();   // the row exists before the tray that shows it is drawn
+  return `${WORLD_SOURCE}.${item.id}`;
+}
+
 // ── Catalog index (session cache) ───────────────────────────────────────────
 let _catalogIndexPromise = null;
 let _catalogIndexBuilt = false;   // set when the build RESOLVES, so a render can test readiness without awaiting
+let _indexedPackSig = null;       // the Item compendiums the index was built from, so a pack added or removed since is noticed
+const catalogPackSignature = () => catalogPacks().map(p => p.collection).sort().join("|");
 
 async function buildCatalogIndex() {
+  _indexedPackSig = catalogPackSignature();
   // Read the GM price-override map ONCE for the whole index (avoids a settings read per row).
   const overrides = getShopPriceOverrides();
   const results = await Promise.all(catalogPacks().map(async (pack) => {
@@ -289,20 +347,38 @@ async function buildCatalogIndex() {
     return items;
   }));
   const all = results.flat();
+  // The world's own stocked items, indexed like compendium rows (WORLD_SOURCE above). A world item has no pack to
+  // map a category by, so its own type and data decide; its source tag is classified like any record's.
+  for (const item of game.items) {
+    if (!worldItemInCatalog(item)) continue;
+    const type = item.type ?? "misc";
+    const grenadeRound = type === "ammo" && isGrenadeRoundCaliber(item.system?.caliber ?? item.system?.ammoType);
+    if (EXCLUDED_TYPES.has(type) && !grenadeRound) continue;
+    const { category, sub } = grenadeRound ? { category: "Ammo", sub: "" } : resolveCategory("", type, item.system, item.flags);
+    const { supplement, canon } = classifySupplement(item.system?.source);
+    const pr = resolveCatalogPrice(item.system?.cost, item.id, overrides, { preferOverride: false });
+    const entry = { _id: item.id, name: item.name, type, img: item.img, system: item.system, flags: item.flags };
+    all.push({
+      id: item.id, packId: WORLD_SOURCE, name: item.name, img: glyphForIndexEntry(entry, WORLD_SOURCE) ?? item.img,
+      duplicateOf: null, cost: pr.price ?? 0, unpriced: !pr.purchasable, priceRange: null,
+      type, category, sub, supplement, supplementShort: shortSupplement(supplement), canon,
+      attackType: item.system?.attackType ?? "", ammoType: item.system?.ammoType ?? "",
+      key: `${WORLD_SOURCE}.${item.id}`
+    });
+  }
   all.sort((a, b) => a.name.localeCompare(b.name));
   return all;
 }
 
 /**
- * The part of the index a catalog view may OFFER: everything except the packs the GM has hidden
- * (settings.js `hiddenScrapedPackIds`, read live so toggling the setting needs no rebuild) and the
- * records the corrections registry marks as a second copy of another record. The full index stays the
- * lookup for a shop's own stock, so an item stocked from a hidden pack keeps its name, picture and price.
+ * The part of the index a catalog view may OFFER: everything except the compendiums the referee has left out
+ * (settings.js `catalogPackEnabled` — the drawer's Compendiums section; read live so a toggle needs no rebuild)
+ * and the records the corrections registry marks as a second copy of another record. The full index stays the
+ * lookup for a shop's own stock, so an item stocked from a pack turned off keeps its name, picture and price.
  * An unarmed technique is left out too: it is something a character does, not something a shop sells.
  */
 function browsable(all) {
-  const hidden = new Set(hiddenScrapedPackIds());
-  return all.filter(it => !it.duplicateOf && !hidden.has(it.packId) && !isUnarmedTechnique(it));
+  return all.filter(it => !it.duplicateOf && catalogPackEnabled(it.packId) && !isUnarmedTechnique(it));
 }
 
 /** Is this index row an unarmed technique? The base melee pack files Strike and Kick as weapons with the
@@ -336,12 +412,13 @@ export function clearCatalogIndexCache() { _catalogIndexPromise = null; _catalog
  * until a reload. Dropping the index and re-rendering the open shop windows rebuilds it against the
  * new map (the windows show their loading panel for the length of that build, then the rows).
  */
-export function refreshCatalogPrices() {
+export function refreshCatalogIndex() {
   clearCatalogIndexCache();
   for (const w of foundry.applications.instances.values()) {
     if (w instanceof CatalogBrowser && w.rendered) w.render();
   }
 }
+export const refreshCatalogPrices = refreshCatalogIndex;
 
 /** key → index row, for resolving a shop's sourceKeys to catalog entries. */
 function indexByKey(all) { const m = new Map(); for (const it of all) m.set(it.key, it); return m; }
@@ -377,7 +454,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     this._drawer = readDrawerState();
     this._catalogIndexWait = null;   // the one pending "re-render when the index lands" (see _awaitCatalogIndex)
     /**
-     * Per-row dropdown choices the GM/player has made — the ammo LOAD and the clothing STYLE — keyed by
+     * Per-row dropdown choices the GM/player has made — the ammo LOAD — keyed by
      * row identity and re-applied after every render (see _activateRowChoices).
      *
      * ⛔ WHY THIS EXISTS. Every buy ends in `this.render()`, and a render rebuilds the rows from the
@@ -484,7 +561,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       if (!matchesCat(it)) continue;
       if (!matchesBook(it)) continue;
       if (search && !it.name.toLowerCase().includes(search)) continue;
-      rows.push({ ...it, fashion: it.category === "Gear" && it.sub === "Fashion" });
+      rows.push({ ...it });
     }
     return rows;
   }
@@ -573,8 +650,31 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
         anyActive: this._cats.size > 0 || this._books.size > 0,
         cats: this._catTree(counts),
         books: this._booksPanel(all, { isGM, cfg, canCurate, counts }),
+        packs: this._packsPanel(all, { isGM, canCurate }),
       },
     };
+  }
+
+  /** The Compendiums panel (the GM's catalog and build views only): every Item compendium the catalog scans,
+   *  grouped by where it comes from — the referee's own world first — each with its membership checkbox and the
+   *  number of rows it puts on the shelves. The groups are the pack's package (categories.js catalogPackGroup). */
+  _packsPanel(all, { isGM, canCurate }) {
+    if (!isGM || !canCurate) return { show: false, groups: [] };
+    const counts = new Map();
+    for (const it of all) if (!it.duplicateOf) counts.set(it.packId, (counts.get(it.packId) ?? 0) + 1);
+    const groups = { world: [], module: [], base: [], addon: [], other: [] };
+    // The world's own stocked items are one row of the world group, under the pseudo pack id "Item".
+    const worldCount = counts.get(WORLD_SOURCE) ?? 0;
+    if (worldCount > 0) groups.world.push({ id: WORLD_SOURCE, label: game.i18n.localize("CYBERPUNK.CatalogWorldItems"), count: worldCount, enabled: catalogPackEnabled(WORLD_SOURCE) });
+    for (const pack of catalogPacks()) {
+      const id = pack.collection;
+      groups[catalogPackGroup(pack)].push({ id, label: pack.metadata.label ?? pack.metadata.name, count: counts.get(id) ?? 0, enabled: catalogPackEnabled(id) });
+    }
+    const labelKeys = { world: "CatalogPacksGroupWorld", module: "CatalogPacksGroupModule", base: "CatalogPacksGroupBase", addon: "CatalogPacksGroupAddon", other: "CatalogPacksGroupOther" };
+    const list = Object.keys(groups)
+      .map(k => ({ key: k, label: game.i18n.localize(`CYBERPUNK.${labelKeys[k]}`), packs: groups[k].sort((a, b) => a.label.localeCompare(b.label)) }))
+      .filter(g => g.packs.length);
+    return { show: list.length > 0, groups: list, expanded: this._drawer.groups.__packs__ === true };
   }
 
   /** The "Books" filter panel: one chip per source book that has items (Core pinned at the top, then
@@ -615,13 +715,12 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       const [packId, itemId] = splitSourceKey(sk);
       const catalogCost = idx ? idx.cost : 0;
       const pr = idx ? resolveCatalogPrice(idx.unpriced ? 0 : idx.cost, itemId, overrides, { preferOverride: !!idx.priceRange }) : null;
-      // Style pricing applies to clothing only (Gear/Fashion). The GM sets the tier per item; the
-      // multiplier feeds the effective price. Non-clothing carries no style.
-      const isClothing = idx?.category === "Gear" && idx?.sub === "Fashion";
-      const styleMult = isClothing ? styleMultOf(e.style) : 1;
+      // ⏪ The clothing style multiplier is RETIRED (2026-12-23): the base fashion pack already prices every
+      // garment at every style, so the tier multiplied a printed price a second time. A `style` left on an old
+      // stock entry is read and ignored; clothing is priced as printed like everything else.
       // No shop price and no catalog price: eff is null, the row says "GM-priced" and a buy asks the GM
       // for a price (purchaseShopItem). A row whose item is missing from the index keeps a 0 base.
-      const eff = effectivePrice(def, sk, pr ? pr.price : 0, styleMult);
+      const eff = effectivePrice(def, sk, pr ? pr.price : 0);
       return {
         sourceKey: sk, packId, itemId, available: !!idx,
         name: idx?.name ?? game.i18n.localize("CYBERPUNK.ShopItemUnavailable"),
@@ -630,9 +729,6 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
         catalogCost, override: e.price, unlimited: e.unlimited, qty: e.qty,
         // "(4)" beside a price reads as a footnote or a second price. Say what the number counts.
         stockLabel: game.i18n.format("CYBERPUNK.ShopStockCount", { n: e.qty }),
-        isClothing, style: e.style,
-        styleLabel: (isClothing && e.style && e.style !== "generic") ? shopStyleLabel(e.style) : "",
-        styleOptions: isClothing ? FASHION_STYLES.map(s => ({ key: s.key, label: shopStyleLabel(s.key), mult: s.mult, selected: s.key === (e.style ?? "generic") })) : null,
         eff, unpriced: eff === null, soldOut: !e.unlimited && e.qty <= 0
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
@@ -676,6 +772,9 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   // ── context (V2 _prepareContext; was getData) ───────────────────────────────
   async _prepareContext(options) {
     const isGM = game.user.isGM;
+    // A compendium created or deleted since the index was built (Foundry raises no document hook for that):
+    // the next render rebuilds rather than serving a pack set that no longer exists.
+    if (_catalogIndexBuilt && _indexedPackSig !== null && catalogPackSignature() !== _indexedPackSig) clearCatalogIndexCache();
     // "View as player" covers every view a player can stand in — the shop directory, the catalog and a
     // storefront. The builder is the GM's own workbench and keeps the GM's view whatever the switch says.
     const playerFacing = this.view !== "build";
@@ -688,7 +787,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       buyerName: this.buyer?.name ?? "",
       buyerFunds: this.buyer ? (Number(this.buyer.system?.eurobucks) || 0) : 0,
       buyerOptions: this._buyerOptions(),
-      fashionStyles: shopFashionStyleOptions(), showSource: shopShowSource(), search: this._search,
+      showSource: shopShowSource(), search: this._search,
       searching: !!this._search.trim(),
       // GM setup mode is CLIENT state (module/shop/setup-mode.js), so it is read fresh into every
       // render rather than stored on the app — two shop windows on one client agree by construction.
@@ -750,7 +849,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     this._baseRows = ctx.rows;
     this._listFlags = {
       isBuild: ctx.isBuild, isCatalog: ctx.isCatalog, isGM: ctx.isGM,
-      showSource: ctx.showSource, fashionStyles: ctx.fashionStyles, hasBuyer: ctx.hasBuyer,
+      showSource: ctx.showSource, hasBuyer: ctx.hasBuyer,
     };
     this._listItems = this._flattenListItems(ctx.rows, { searching: false });
     const n = this._listItems.length;
@@ -965,7 +1064,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Restore, then remember, the per-row dropdown choices — the ammo LOAD and the clothing STYLE.
+   * Restore, then remember, the per-row dropdown choices — the ammo LOAD.
    *
    * Runs on EVERY render (it is called from activateListeners), so the order matters: the stored value
    * is written back onto the freshly-rendered `<select>` FIRST, and only then is the price readout
@@ -1008,13 +1107,6 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
         });
       }
 
-      const style = row.querySelector(".cp-catalog-style");
-      if (style) {
-        if (saved?.style && [...style.options].some(o => o.value === saved.style)) style.value = saved.style;
-        style.addEventListener("change", () => {
-          this._rowChoices.set(key, { ...(this._rowChoices.get(key) ?? {}), style: style.value });
-        });
-      }
     }
   }
 
@@ -1023,7 +1115,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     let { packId, itemId } = rowEl.dataset;
     if ((!packId || !itemId) && rowEl.dataset.sourceKey) [packId, itemId] = splitSourceKey(rowEl.dataset.sourceKey);
     if (!packId || !itemId) return;
-    try { (await game.packs.get(packId)?.getDocument(itemId))?.sheet?.render({ force: true }); } catch { /* gone */ }
+    try { (await resolveSourceDoc(packId, itemId))?.sheet?.render({ force: true }); } catch { /* gone */ }
   }
 
   /** Bind the buyer picker. Its own helper because the in-place buyer repaint replaces the strip's
@@ -1243,6 +1335,26 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       this.render();
     }));
 
+    // Compendiums (GM): a membership checkbox writes the world setting, whose onChange rebuilds the index and
+    // redraws every open shop window on every client — this one included — so nothing is rendered here. The
+    // Refresh control rebuilds on demand.
+    root.querySelectorAll(".cp-pack-toggle").forEach(el => el.addEventListener("change", async (ev) => {
+      try { await setCatalogPackEnabled(ev.currentTarget.dataset.pack, ev.currentTarget.checked); } catch (e) { console.warn(`${SCOPE} | catalog source toggle failed`, e); }
+    }));
+    root.querySelector(".cp-packs-refresh")?.addEventListener("click", (ev) => { ev.preventDefault(); refreshCatalogIndex(); });
+    // The section's disclosure: browser-local presentation state like the category groups', flipped in place.
+    root.querySelector(".cp-packs-expand")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      const open = this._drawer.groups.__packs__ !== true;
+      this._drawer.groups.__packs__ = open;
+      writeDrawerState(this._drawer);
+      root.querySelector(".cp-catalog-packs")?.classList.toggle("cp-expanded", open);
+      const caret = ev.currentTarget.querySelector("i");
+      caret?.classList.toggle("fa-caret-down", open);
+      caret?.classList.toggle("fa-caret-right", !open);
+      ev.currentTarget.title = game.i18n.localize(open ? "CYBERPUNK.CatalogGroupCollapse" : "CYBERPUNK.CatalogGroupExpand");
+    });
+
     this._activateRowControls(root);
     this._activateBuildControls(root, isGM);
     this._activateSetupMode(root, isGM);
@@ -1268,7 +1380,6 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       ev.preventDefault(); ev.stopPropagation(); await this._openItemSheet(rowEl);
     }));
 
-    const styleOf = (rowEl) => { const s = rowEl.querySelector(".cp-catalog-style"); if (s?.value) { const m = FASHION_STYLES.find(x => x.key === s.value); if (m) return { styleMult: m.mult, styleLabel: shopStyleLabel(m.key) }; } return { styleMult: 1, styleLabel: "" }; };
     const qtyOf = (rowEl) => Math.max(1, parseInt(rowEl.querySelector(".cp-catalog-qty")?.value, 10) || 1);
 
     // Buy (catalog + storefront).
@@ -1287,7 +1398,7 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
         if (rowEl.dataset.ammoCaliber) { await this._buyAmmo(rowEl.dataset.ammoCaliber, rowEl.querySelector(".cp-catalog-ammo-load")?.value ?? "standard", qty); this.render(); return; }
         // Storefront items use the GM-set style (handled in _shopBuy); the open catalog lets the buyer pick.
         if (this.view === "storefront" && rowEl.dataset.curated === "1") await this._shopBuy(rowEl.dataset.sourceKey, { qty });
-        else { const { styleMult, styleLabel } = styleOf(rowEl); await this._directBuy(rowEl.dataset.packId, rowEl.dataset.itemId, { qty, styleMult, styleLabel }); }
+        else await this._directBuy(rowEl.dataset.packId, rowEl.dataset.itemId, { qty });
         this.render();
       } finally {
         button.disabled = false;
@@ -1848,8 +1959,6 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       await setAllShopStock(id, { unlimited: true });
       this.render();
     });
-    // Clothing style tier (sets the style multiplier on the price). "" → null (Generic ×1).
-    root.querySelectorAll(".cp-shop-style").forEach(el => el.addEventListener("change", async (ev) => { const sk = skOf(ev.currentTarget); if (sk) { await setShopItem(id, sk, { style: ev.currentTarget.value || null }); this.render(); } }));
 
     // Config bar.
     root.querySelector(".cp-shop-name")?.addEventListener("change", async (ev) => { const name = ev.currentTarget.value.trim(); if (name) { await updateShop(id, { name }); this.render(); } });
@@ -1872,9 +1981,17 @@ export class CatalogBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     const tray = root.querySelector(".cp-vendor-tray");
     if (tray) {
-      tray.addEventListener("dragover", (ev) => { ev.preventDefault(); tray.classList.add("cp-drop-hot"); });
+      // The tray takes a catalog row's key AND a document drop (the Items sidebar, a compendium) — stockKeyForDrop
+      // is the ladder. It lights only for a transfer that carries one of those, and a refusal says why.
+      tray.addEventListener("dragover", (ev) => { if (!dropCarriesStock(ev)) return; ev.preventDefault(); tray.classList.add("cp-drop-hot"); });
       tray.addEventListener("dragleave", () => tray.classList.remove("cp-drop-hot"));
-      tray.addEventListener("drop", async (ev) => { ev.preventDefault(); tray.classList.remove("cp-drop-hot"); const sk = ev.dataTransfer?.getData("text/cp-sourcekey"); if (sk) { await addShopItem(id, sk); this.render(); } });
+      tray.addEventListener("drop", async (ev) => {
+        ev.preventDefault(); tray.classList.remove("cp-drop-hot");
+        const sk = ev.dataTransfer?.getData("text/cp-sourcekey") || await stockKeyForDrop(dropPayload(ev));
+        if (!sk) return;
+        if (!(await addShopItem(id, sk))) ui.notifications?.info(game.i18n.localize("CYBERPUNK.ShopDropAlreadyStocked"));
+        this.render();
+      });
     }
   }
 
@@ -1920,7 +2037,7 @@ function catalogPriceOf(packId, itemId, doc) {
  */
 export async function purchaseCatalogItem(buyer, packId, itemId, { qty = 1, styleMult = 1, styleLabel = "", requesterId = null, cyber = null, shop = null } = {}) {
   if (!buyer) return { ok: false, reason: "noBuyer" };
-  const doc = await game.packs.get(packId)?.getDocument(itemId);
+  const doc = await resolveSourceDoc(packId, itemId);
   if (!doc) return { ok: false, reason: "noItem" };
   const isCyberware = doc.type === "cyberware";
   // The install question is for chrome that goes in through a surgery. A chip is slotted, not implanted
@@ -1975,7 +2092,7 @@ export async function purchaseCatalogItem(buyer, packId, itemId, { qty = 1, styl
   // returns false without saying why; the money reason is the one the GM's Approve button has to be
   // able to name on the card, and it is the only one derivable from outside.
   const have = Number(buyer.system?.eurobucks ?? 0);
-  const svc = classifyService(doc, game.packs.get(packId)?.metadata?.name ?? "");
+  const svc = classifyService(doc, sourcePackName(packId));
   let ok;
   let need = Math.max(0, Math.round(unitPrice * qty));
   // `requesterId` is threaded into the buy for the same reason it is threaded into the cyberware
@@ -2005,28 +2122,23 @@ export async function purchaseShopItem(buyer, shopId, sourceKey, { qty } = {}) {
   // Unlimited-stock items have no decrement to drop and stay buyable.
   if (!e.unlimited && !game.user.isGM && !game.users.activeGM) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopNoGmForStock")); return; }
   const [packId, itemId] = splitSourceKey(sourceKey);
-  const doc = await game.packs.get(packId)?.getDocument(itemId);
+  const doc = await resolveSourceDoc(packId, itemId);
   if (!doc) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopItemUnavailable")); return; }
-  const { category, sub } = categoryOfPack(game.packs.get(packId)?.metadata?.name ?? "");
-  const isClothing = category === "Gear" && sub === "Fashion";
-  const styleMult = isClothing ? styleMultOf(e.style) : 1;
-  const unitPrice = effectivePrice(def, sourceKey, catalogPriceOf(packId, itemId, doc), styleMult);
+  const unitPrice = effectivePrice(def, sourceKey, catalogPriceOf(packId, itemId, doc));
   // Neither the shop nor the catalog has a price for it: it is not free. The catalog's own path asks the
   // GM for a price (or, in the GM's setup mode, hands it over free). The request carries the shop so the
   // GM's approval also takes the units off this shelf.
   if (unitPrice === null) {
-    const styleLabel = (isClothing && e.style && e.style !== "generic") ? shopStyleLabel(e.style) : "";
-    return purchaseCatalogItem(buyer, packId, itemId, { qty: n, styleMult, styleLabel, shop: { shopId: def.id, sourceKey } });
+    return purchaseCatalogItem(buyer, packId, itemId, { qty: n, shop: { shopId: def.id, sourceKey } });
   }
   const bits = [];
-  if (isClothing && e.style && e.style !== "generic") bits.push(`${shopStyleLabel(e.style)} ×${styleMult}`);
   if (def.discountPct) bits.push(`-${def.discountPct}%`);
   const label = bits.join(", ");
 
   let ok = false;
   if (doc.type === "cyberware") ok = await buyAndInstallCyberware(buyer, doc, { partPrice: unitPrice });
   else {
-    const svc = classifyService(doc, game.packs.get(packId)?.metadata?.name ?? "");
+    const svc = classifyService(doc, sourcePackName(packId));
     if (svc === "oneoff") ok = await payOneOffService(buyer, doc, { unitPrice, priceLabel: label });
     else if (svc === "recurring") ok = await buyItem(buyer, doc, { qty: 1, unitPrice, priceLabel: label, flagPatch: { serviceMode: "recurring" } });
     else ok = await buyItem(buyer, doc, { qty: n, unitPrice, priceLabel: label });
@@ -2218,23 +2330,18 @@ export async function purchaseByDrop(buyer, { sourceKey, shopId = null, ammo = n
   if (ammo) return purchaseAmmoByDrop(buyer, ammo);
   if (!sourceKey) return;
   const [packId, itemId] = splitSourceKey(sourceKey);
-  const doc = await game.packs.get(packId)?.getDocument(itemId);
+  const doc = await resolveSourceDoc(packId, itemId);
   if (!doc) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopItemUnavailable")); return; }
-  const packName = game.packs.get(packId)?.metadata?.name ?? "";
-  const { category, sub } = categoryOfPack(packName);
-  const isClothing = category === "Gear" && sub === "Fashion";
+  const packName = sourcePackName(packId);
   const svc = classifyService(doc, packName);
 
   // Unit price for the confirm display (matches what the purchase fn will charge).
-  let unitPrice, styleMult = 1, styleLabel = "";
+  let unitPrice;
   if (shopId) {
     const def = getShop(shopId);
     if (!def) return;
     if (def.open === false && !game.user.isGM) { ui.notifications?.warn(game.i18n.localize("CYBERPUNK.ShopClosed")); return; }
-    const e = normalizeShopItem(def.items[sourceKey]);
-    styleMult = isClothing ? styleMultOf(e.style) : 1;
-    unitPrice = effectivePrice(def, sourceKey, catalogPriceOf(packId, itemId, doc), styleMult);
-    styleLabel = (isClothing && e.style && e.style !== "generic") ? shopStyleLabel(e.style) : "";
+    unitPrice = effectivePrice(def, sourceKey, catalogPriceOf(packId, itemId, doc));
     if (unitPrice === null) {
       // No price anywhere: skip the 0eb confirm, as the catalog branch below does — purchaseShopItem
       // hands it to the GM price request. In the GM's setup mode it is free, so the confirm reads 0eb.
@@ -2247,7 +2354,7 @@ export async function purchaseByDrop(buyer, { sourceKey, shopId = null, ammo = n
     if (!pr.purchasable && !isShopSetupMode()) {
       // Unpriced catalog item: skip the misleading 0eb confirm — purchaseCatalogItem routes the drop
       // through the GM price-request flow (no free buy). Qty defaults to 1 until a price is set.
-      await purchaseCatalogItem(buyer, packId, itemId, { qty: 1, styleMult, styleLabel });
+      await purchaseCatalogItem(buyer, packId, itemId, { qty: 1 });
       return;
     }
     // In the GM's setup mode an unpriced item is free like everything else (see purchaseCatalogItem).
@@ -2259,7 +2366,7 @@ export async function purchaseByDrop(buyer, { sourceKey, shopId = null, ammo = n
   const chip = doc.type === "cyberware" && isSlottedChip(doc);
   if (doc.type === "cyberware" && !chip) {
     if (shopId) await purchaseShopItem(buyer, shopId, sourceKey, { qty: 1 });
-    else await purchaseCatalogItem(buyer, packId, itemId, { qty: 1, styleMult, styleLabel });
+    else await purchaseCatalogItem(buyer, packId, itemId, { qty: 1 });
     return;
   }
   const isService = svc === "oneoff" || svc === "recurring";
@@ -2267,7 +2374,7 @@ export async function purchaseByDrop(buyer, { sourceKey, shopId = null, ammo = n
     name: doc.name, unitPrice, buyerName: buyer.name, isService, allowQty: !isService && !chip, free: isShopSetupMode() });
   if (qty == null) return;
   if (shopId) await purchaseShopItem(buyer, shopId, sourceKey, { qty });
-  else await purchaseCatalogItem(buyer, packId, itemId, { qty, styleMult, styleLabel });
+  else await purchaseCatalogItem(buyer, packId, itemId, { qty });
 }
 
 /**
@@ -2469,6 +2576,28 @@ function _wireShopCardControls(message, html) {
 export function registerShopHooks() {
   Hooks.on("renderSidebar", (app, html) => injectSidebarShopButton(html));
   if (ui.sidebar?.element) injectSidebarShopButton(ui.sidebar.element);
+
+  // THE CATALOG FOLLOWS THE COMPENDIUMS (2026-12-23). The index is a session cache, and until now a compendium
+  // made after the first shop open, or an item edited inside one, stayed invisible until a reload (community
+  // report 2026-12-16). Three signals drop the cache and redraw the open windows, debounced so a bulk import is
+  // one rebuild rather than one per item:
+  //   · an Item created, updated or deleted INSIDE an Item compendium the catalog scans;
+  //   · the Compendium sidebar re-rendering with a different set of Item compendiums than the index was built
+  //     from (a compendium created or deleted — Foundry raises no document hook for that; _prepareContext makes
+  //     the same check on the next render as a second net);
+  //   · the Compendiums list changing (settings.js `catalogPackSources` onChange → refreshCatalogIndex).
+  let _refreshTimer = null;
+  const scheduleCatalogRefresh = () => { clearTimeout(_refreshTimer); _refreshTimer = setTimeout(() => refreshCatalogIndex(), 400); };
+  const inCatalogPack = (doc) => {
+    const pack = doc?.pack ? game.packs.get(doc.pack) : null;
+    return !!pack && pack.metadata?.type === "Item" && !EXCLUDED_PACKS.has(pack.metadata?.name);
+  };
+  // A WORLD item moves the catalog when it is a source (flagged or stocked) or when a change flips its flag.
+  const touchesCatalog = (doc, changes) => inCatalogPack(doc) || worldItemInCatalog(doc) || (!doc?.pack && !doc?.parent && changes?.flags?.[SCOPE]?.[FLAG_CATALOG] !== undefined);
+  Hooks.on("createItem", (doc) => { if (touchesCatalog(doc)) scheduleCatalogRefresh(); });
+  Hooks.on("updateItem", (doc, changes) => { if (touchesCatalog(doc, changes)) scheduleCatalogRefresh(); });
+  Hooks.on("deleteItem", (doc) => { if (touchesCatalog(doc)) scheduleCatalogRefresh(); });
+  Hooks.on("renderCompendiumDirectory", () => { if (_indexedPackSig !== null && catalogPackSignature() !== _indexedPackSig) scheduleCatalogRefresh(); });
   // The catalog index is DEMAND-BUILT: getCatalogIndex() memoizes its own promise and the only
   // consumer (_prepareContext) awaits it, so nothing needs warming here. The ready-time warm-up that
   // used to sit on this line was removed 2026-08-10 (perf audit S1: it issued one field-projected

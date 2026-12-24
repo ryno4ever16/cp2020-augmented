@@ -306,11 +306,11 @@
    them. Make them the row's shock absorber: shrinkable to a still-clickable 44px, so whatever the
    name's floor refuses to give up comes out of the picker instead of out of the row's right edge.
    (The name's own shrink weight is zero — flex-basis 0 — so the deficit lands here by construction.) */
-.cp-catalog-row .cp-catalog-ammo-load, .cp-catalog-row .cp-catalog-style { flex: 0 1 auto; min-width: 44px; max-width: 132px; }
+.cp-catalog-row .cp-catalog-ammo-load { flex: 0 1 auto; min-width: 44px; max-width: 132px; }
 @container (max-width: 560px) { .cp-catalog-row .cp-src-badge { max-width: 52px; } }
 @container (max-width: 470px) {
-  .cp-catalog-row .cp-style-tag, .cp-catalog-row .cp-shop-stockcount, .cp-catalog-row .cp-ammo-rounds { display: none; }
-  .cp-catalog-row .cp-catalog-ammo-load, .cp-catalog-row .cp-catalog-style { max-width: 84px; }
+  .cp-catalog-row .cp-shop-stockcount, .cp-catalog-row .cp-ammo-rounds { display: none; }
+  .cp-catalog-row .cp-catalog-ammo-load { max-width: 84px; }
 }
 @container (max-width: 430px) { .cp-catalog-row { gap: 4px; } }
 @container (max-width: 380px) {
@@ -318,17 +318,17 @@
   .cp-catalog-row .cp-src-badge { display: none; }
   .cp-catalog-row .cp-catalog-qty { width: 32px; }
   .cp-catalog-row .cp-add-to-shop-btn { padding: 1px 3px; }
-  .cp-catalog-row .cp-catalog-ammo-load, .cp-catalog-row .cp-catalog-style { max-width: 64px; }
+  .cp-catalog-row .cp-catalog-ammo-load { max-width: 64px; }
 }
 @container (max-width: 330px) {
   .cp-catalog-row .cp-price-range { display: none; }
-  .cp-catalog-row .cp-catalog-ammo-load, .cp-catalog-row .cp-catalog-style { min-width: 34px; max-width: 54px; }
+  .cp-catalog-row .cp-catalog-ammo-load { min-width: 34px; max-width: 54px; }
   .cp-catalog-row .cp-catalog-qty { width: 30px; }
   /* The fashion shelf is the only shape carrying BOTH a picker and the GM's stock-a-shop button —
      one control more than the row can hold at this width. The button yields there and there only
      (`:has`), because stocking a shop also has the drag-to-tray and context-menu paths, while the
      style picker changes what the buyer actually pays. Every other shelf keeps its button. */
-  .cp-catalog-row:has(.cp-catalog-style, .cp-catalog-ammo-load) .cp-add-to-shop-btn { display: none; }
+  .cp-catalog-row:has(.cp-catalog-ammo-load) .cp-add-to-shop-btn { display: none; }
 }
 .cp-catalog-row:hover { background: rgba(255,255,255,0.045); border-radius: 3px; }
 .cp-catalog-row .cp-cat-thumb, .cp-catalog-row .cp-cat-itemname { cursor: pointer; }
@@ -377,6 +377,22 @@
 .cp-book-eye.on { opacity: 1; color: #6db86d; }
 .cp-book-eye input { display: none; }
 .cp-book-divider { height: 0; border-top: 1px solid rgba(255,255,255,0.18); margin: 5px 0; }
+/* ── COMPENDIUMS (GM): which packs stock the catalog — one flex row per pack, the checkbox first (the
+   dialog-stack idiom: never free-flowing labels), the count pinned right, the Refresh a small button. ── */
+.cp-catalog .cp-catalog-packs { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.cp-catalog .cp-catalog-packs.cp-expanded { max-height: 38%; }
+.cp-packs-head { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+.cp-packs-head .cp-drawer-subtitle { flex: 1 1 auto; min-width: 0; margin: 0; }
+.cp-catalog .cp-packs-refresh { flex: 0 0 auto; width: auto; min-width: max-content; white-space: nowrap; padding: 1px 6px; font-size: 0.75em; line-height: 1.4; }
+.cp-packs-body { display: flex; flex-direction: column; min-height: 0; }
+.cp-catalog-packs:not(.cp-expanded) .cp-packs-body { display: none; }
+.cp-packs-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.cp-pack-list { display: flex; flex-direction: column; gap: 2px; }
+.cp-pack-row { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 0.8em; cursor: pointer; }
+.cp-pack-row input { flex: 0 0 auto; margin: 0; }
+.cp-pack-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-pack-count { flex: 0 0 auto; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.cp-pack-row.cp-pack-off .cp-pack-name { opacity: 0.6; }
 .cp-hiddenmark { opacity: 0.6; font-size: 0.85em; }
 /* ── A SHOP THAT IS GONE — a panel with a way out ────────────────────────────────────────────── */
 .cp-catalog .cp-shop-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: 1 1 auto; padding: 24px; text-align: center; }
@@ -515,10 +531,9 @@
 .cp-vendor-clear:hover { opacity: 1; color: #e08a8a; border-color: #e08a8a; }
 .cp-vendor-items { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 .cp-vendor-empty { opacity: 0.6; font-size: 0.8em; font-style: italic; padding: 4px; }
-.cp-vendor-row, .cp-vendor-colhead { display: grid; grid-template-columns: 24px minmax(0, 1fr) 50px 56px 80px 96px 22px; align-items: center; gap: 6px; padding: 2px 4px; }
+.cp-vendor-row, .cp-vendor-colhead { display: grid; grid-template-columns: 24px minmax(0, 1fr) 50px 56px 80px 22px; align-items: center; gap: 6px; padding: 2px 4px; }
 .cp-vendor-colhead { flex: 0 0 auto; font-size: 0.66em; opacity: 0.55; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid rgba(255,255,255,0.15); padding-bottom: 2px; }
 .cp-vendor-colhead .cp-col-num { text-align: right; }
-.cp-vendor-colhead .cp-col-ctr { text-align: center; }
 .cp-vendor-row .cp-cat-itemname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-vendor-sells { text-align: right; white-space: nowrap; font-size: 0.85em; }
 .cp-vendor-row .cp-shop-price { width: 100%; min-width: 0; }
@@ -533,9 +548,6 @@
 .cp-stockall .cp-stockall-qty { width: 42px; min-width: 0; text-align: center; }
 .cp-catalog .cp-stockall-apply { width: auto; padding: 1px 8px; }
 .cp-catalog .cp-stockall-inf { width: auto; padding: 1px 6px; }
-.cp-shop-style { width: 100%; min-width: 0; font-size: 0.78em; }
-.cp-style-na { opacity: 0.3; text-align: center; }
-.cp-style-tag { font-size: 0.72em; opacity: 0.85; padding: 0 5px; border: 1px solid rgba(192,160,98,0.5); border-radius: 3px; color: #c0a062; white-space: nowrap; }
 /* Ammo catalog rows (folded-in ammunition): box-size badge + load dropdown. Rows aren't clickable
    (generated, no compendium sheet), so suppress the name/thumb open-details affordance. */
 .cp-ammo-rounds { flex: 0 0 auto; font-size: 0.7em; opacity: 0.7; padding: 0 4px; border: 1px solid rgba(107,179,204,0.35); border-radius: 3px; white-space: nowrap; }
@@ -544,7 +556,6 @@
    long option ("Businesswear ×3"), and its flex min-content floor (min-width:auto) lets that width
    collapse the name to nothing. Cap it like the ammo loader; min-width:0 is REQUIRED so the cap
    beats the min-content floor (the ammo loader escapes it only because its labels are short). */
-.cp-catalog-style { flex: 0 1 auto; min-width: 0; max-width: 132px; }
 .cp-ammo-row .cp-cat-itemname, .cp-ammo-row .cp-cat-thumb { cursor: default; }
 .cp-ammo-row .cp-cat-itemname:hover { text-decoration: none; }
 .cp-shop-remove { width: auto; padding: 0 3px; background: none; border: none; color: inherit; cursor: pointer; opacity: 0.7; }
@@ -4227,9 +4238,7 @@ body.theme-light .cp-catalog .cp-catalog-spinner {
 body.theme-light .cp-hidden-divider { border-top-color: var(--cp-lt-line); }
 body.theme-light .cp-hidden-divider,
 body.theme-light .cp-buyer-warn,
-body.theme-light .cp-style-tag,
 body.theme-light .cp-facedown-result:not(.cp-facedown-tie) { color: var(--cp-lt-brass); }
-body.theme-light .cp-style-tag { border-color: var(--cp-lt-brass); }
 body.theme-light .cp-facedown-result { border-top-color: var(--cp-lt-line); }
 body.theme-light .cp-ammo-rounds { border-color: var(--cp-lt-line); }
 body.theme-light .cp-shop-setup-toggle.cp-active,

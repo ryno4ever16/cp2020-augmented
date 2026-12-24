@@ -141,7 +141,6 @@
             <span class="cp-col-num">{{localize "CYBERPUNK.ShopColSells"}}</span>
             <span class="cp-col-num">{{localize "CYBERPUNK.ShopColPrice"}}</span>
             <span>{{localize "CYBERPUNK.ShopColStock"}}</span>
-            <span class="cp-col-ctr">{{localize "CYBERPUNK.ShopColStyle"}}</span>
             <span></span>
         </div>
         {{/if}}
@@ -156,7 +155,6 @@
                     <input type="number" class="cp-shop-stock-qty{{#if v.unlimited}} cp-stock-inf{{/if}}" value="{{#unless v.unlimited}}{{v.qty}}{{/unless}}" min="0" placeholder="∞" title="{{localize "CYBERPUNK.ShopQtyHint"}}"/>
                     <button type="button" class="cp-shop-inf{{#if v.unlimited}} active{{/if}}" title="{{localize "CYBERPUNK.ShopUnlimitedHint"}}"><i class="fa-solid fa-infinity"></i></button>
                 </span>
-                {{#if v.isClothing}}<select class="cp-shop-style" title="{{localize "CYBERPUNK.ShopStyleHint"}}">{{#each v.styleOptions}}<option value="{{this.key}}" {{#if this.selected}}selected{{/if}}>{{this.label}} ×{{this.mult}}</option>{{/each}}</select>{{else}}<span class="cp-style-na" title="{{localize "CYBERPUNK.ShopStyleClothingOnly"}}">—</span>{{/if}}
                 <button type="button" class="cp-shop-remove" title="{{localize "CYBERPUNK.ShopRemove"}}"><i class="fa-solid fa-xmark"></i></button>
             </div>
             {{else}}

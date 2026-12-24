@@ -10,6 +10,7 @@ import { reconcileTokenWrites as reconcileLightTokenWrites } from "./mech/light.
 import { reconcileTokenWrites as reconcileVisionTokenWrites } from "./mech/vision.js";
 import { isPrimaryGMSession } from "./gm-session-primary.js";
 
+import { defaultCatalogPackEnabled } from "./shop/categories.js";
 const SCOPE = "cp2020-augmented";
 
 /** Set once the `<body>` class-list watcher below is installed, so it is only ever attached once. */
@@ -655,6 +656,20 @@ export function registerAugmentedSettings() {
   // Per-source enable map { supplementName: true } for PLAYERS. GM-curated via in-shop controls.
   game.settings.register(SCOPE, "shopEnabledSources", { scope: "world", config: false, type: Object, default: {} });
 
+  // Which Item compendiums stock the shop catalog: { [packId]: true|false } OVERRIDES of the default rule
+  // (shop/categories.js defaultCatalogPackEnabled — every Item compendium on, the base system's bulk-imported
+  // add-on packs off). GM-curated from the Compendiums section of the shop's filter drawer; a key is stored
+  // only where the choice differs from the default. onChange runs on every client: the catalog index is
+  // rebuilt and the open shop windows redrawn (catalog.js refreshCatalogIndex).
+  game.settings.register(SCOPE, "catalogPackSources", {
+    scope: "world", config: false, type: Object, default: {},
+    onChange: () => {
+      import("./shop/catalog.js")
+        .then(({ refreshCatalogIndex }) => refreshCatalogIndex())
+        .catch(e => console.warn(`${SCOPE} | catalog refresh failed`, e));
+    }
+  });
+
   // GM price overrides for items the BASE compendium leaves unpriced (blank / "varies by design"
   // cost). Map { [item._id]: price }, GM-written. Keyed by _id (stable across rename/localization —
   // see the by-id rule). This is a SELF-DISENGAGING fallback: resolveCatalogPrice (purchase.js) always
@@ -953,6 +968,22 @@ export function shopBuySource() {
 export function shopEnabledSources() {
   try { return game.settings.get(SCOPE, "shopEnabledSources") || {}; } catch { return {}; }
 }
+/** The referee's per-compendium overrides { [packId]: boolean } for the shop catalog's sources. */
+export function catalogPackSourceOverrides() {
+  try { return game.settings.get(SCOPE, "catalogPackSources") || {}; } catch { return {}; }
+}
+/** Does this Item compendium stock the shop catalog right now? The referee's override, else the default rule. */
+export function catalogPackEnabled(packId) {
+  const o = catalogPackSourceOverrides()[packId];
+  return typeof o === "boolean" ? o : defaultCatalogPackEnabled(packId);
+}
+/** Turn one compendium's catalog membership on or off (GM — a world setting). A choice equal to the default
+ *  clears the stored key, so the map only ever holds deliberate departures from the rule. */
+export async function setCatalogPackEnabled(packId, on) {
+  const map = { ...catalogPackSourceOverrides() };
+  if (!!on === defaultCatalogPackEnabled(packId)) delete map[packId]; else map[packId] = !!on;
+  return game.settings.set(SCOPE, "catalogPackSources", map);
+}
 /** GM price-override map { [item._id]: price } for compendium items the base leaves unpriced. */
 export function getShopPriceOverrides() {
   try { return game.settings.get(SCOPE, "shopPriceOverrides") || {}; } catch { return {}; }
@@ -997,10 +1028,9 @@ export function cyberlimbRepairGmOnly() {
 export function hideScrapedPacks() {
   try { return game.settings.get(SCOPE, "hideScrapedPacks") !== false; } catch { return true; }
 }
-/** The pack ids the shop catalog leaves out of its shelves right now: the scraped packs while the hide is on,
- *  none when it is off. "Hidden" has to mean the same thing in the shop as in the Compendium sidebar — a GM
- *  who left the default on was still being offered both packs' rows, among them a second copy of some thirty
- *  weapons the module's own packs carry from the books and of four the base system's core packs carry. */
+/** The two scraped packs while the hide is on, none when it is off. ⏪ Until 2026-12-23 this also decided the
+ *  shop catalog's shelves; that is now the referee's per-compendium choice (`catalogPackEnabled`, with the base
+ *  add-on packs off by default), and this switch governs the Compendium sidebar's player ownership only. */
 export function hiddenScrapedPackIds() {
   return hideScrapedPacks() ? SCRAPED_PACK_IDS : [];
 }

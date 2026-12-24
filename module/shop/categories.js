@@ -206,7 +206,30 @@ export function resolveCategory(packName, type, system = {}, flags = {}) {
   return byItem;
 }
 
-/** Item compendia eligible for the catalog (excludes ammo/skills/sell/MM-vehicle packs). */
+/** Item compendia eligible for the catalog (excludes ammo/skills/sell/MM-vehicle packs). Every Item compendium
+ *  in the installation — base, module, world, other modules — is scanned; whether a pack's rows reach the SHELVES
+ *  is the referee's per-pack choice (`defaultCatalogPackEnabled` below, overridden through settings.js
+ *  `catalogPackEnabled`), read at display time so a stocked item from a pack turned off still resolves. */
 export function catalogPacks() {
   return game.packs.filter(p => p.metadata?.type === "Item" && !EXCLUDED_PACKS.has(p.metadata?.name));
+}
+
+/** The base system's bulk-imported add-on packs (`cyberpunk2020.<x>-add`: the 2021 fan-site scrapes). They repeat
+ *  weapons the core and supplement packs carry and their data is unreviewed, so they are the one group the catalog
+ *  leaves OFF until the referee turns a pack on. PURE. */
+const BASE_ADDON_PACK_RE = /^cyberpunk2020\.[a-z]+-add$/;
+export function isBaseAddonPack(packId) { return BASE_ADDON_PACK_RE.test(String(packId ?? "")); }
+
+/** The default catalog membership of an Item compendium: on, except the base add-on packs. PURE. */
+export function defaultCatalogPackEnabled(packId) { return !isBaseAddonPack(packId); }
+
+/** Which group of the drawer's Compendiums section a pack is listed under, from its package:
+ *  "world" (the referee's own), "module" (this module's), "base" / "addon" (the base system's), "other". PURE. */
+export function catalogPackGroup(pack) {
+  const id = pack?.collection ?? "";
+  const pkg = pack?.metadata?.packageType, name = pack?.metadata?.packageName;
+  if (pkg === "world") return "world";
+  if (pkg === "system") return isBaseAddonPack(id) ? "addon" : "base";
+  if (pkg === "module" && name === "cp2020-augmented") return "module";
+  return "other";
 }

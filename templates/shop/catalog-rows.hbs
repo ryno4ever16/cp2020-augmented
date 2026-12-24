@@ -2,12 +2,12 @@
       repaint (catalog.js _repaintListWindow) and the full render paint the SAME markup from
       the SAME template. Items arrive pre-interleaved ({kind:"header"} rows between
       {kind:"row"} entries); the flags the row markup reads (isBuild/isCatalog/isGM/
-      showSource/fashionStyles/hasBuyer) ride the partial's own context. --}}
+      showSource/hasBuyer) ride the partial's own context. --}}
 {{#each items as |it|}}
 {{#if it.header}}<div class="cp-letter-header">{{it.header}}</div>{{else}}
 {{#with it.r as |r|}}
 <div class="cp-catalog-row{{#if r.soldOut}} cp-shop-soldout{{/if}}{{#if r.ammo}} cp-ammo-row{{/if}}"
-     data-name="{{r.name}}" data-source-key="{{r.key}}{{r.sourceKey}}" data-item-id="{{#if r.id}}{{r.id}}{{else}}{{r.itemId}}{{/if}}" data-pack-id="{{r.packId}}" data-fashion="{{#if r.fashion}}1{{else}}0{{/if}}"{{#if r.ammo}} data-ammo-caliber="{{r.caliber}}"{{/if}}{{#if r.curated}} data-curated="1"{{/if}}{{#if r._letter}} data-letter="{{r._letter}}"{{/if}}>
+     data-name="{{r.name}}" data-source-key="{{r.key}}{{r.sourceKey}}" data-item-id="{{#if r.id}}{{r.id}}{{else}}{{r.itemId}}{{/if}}" data-pack-id="{{r.packId}}"{{#if r.ammo}} data-ammo-caliber="{{r.caliber}}"{{/if}}{{#if r.curated}} data-curated="1"{{/if}}{{#if r._letter}} data-letter="{{r._letter}}"{{/if}}>
     {{!-- loading="lazy": thumbs below the fold are never fetched until scrolled to. --}}
     <img class="cp-cat-thumb" src="{{r.img}}" width="26" height="26" loading="lazy" title="{{#if r.ammo}}{{localize "CYBERPUNK.AmmoBuyTitle"}}{{else}}{{localize "CYBERPUNK.ShopOpenDetails"}}{{/if}}"/>
     <span class="cp-cat-itemname" title="{{#if r.ammo}}{{localize "CYBERPUNK.AmmoBuyTitle"}}{{else}}{{localize "CYBERPUNK.ShopOpenDetails"}}{{/if}}">{{r.name}}{{#if r.featured}} ★{{/if}}</span>
@@ -22,8 +22,7 @@
         {{#if r.inShop}}<span class="cp-inshop-mark" title="{{localize "CYBERPUNK.ShopInShop"}}">✓</span>
         {{else}}<button type="button" class="cp-shop-add" title="{{localize "CYBERPUNK.ShopAdd"}}">＋</button>{{/if}}
     {{else}}
-        {{#if @root.isCatalog}}{{#if r.ammo}}<select class="cp-catalog-ammo-load" title="{{localize "CYBERPUNK.AmmoModifier"}}">{{#each r.loads}}<option value="{{this.id}}">{{this.label}}</option>{{/each}}</select>{{else if r.fashion}}<select class="cp-catalog-style" title="{{localize "CYBERPUNK.ShopStyle"}}">{{#each @root.fashionStyles}}<option value="{{this.key}}">{{this.label}} ×{{this.mult}}</option>{{/each}}</select>{{/if}}{{/if}}
-        {{#if r.styleLabel}}<span class="cp-style-tag" title="{{localize "CYBERPUNK.ShopStyle"}}">{{r.styleLabel}}</span>{{/if}}
+        {{#if @root.isCatalog}}{{#if r.ammo}}<select class="cp-catalog-ammo-load" title="{{localize "CYBERPUNK.AmmoModifier"}}">{{#each r.loads}}<option value="{{this.id}}">{{this.label}}</option>{{/each}}</select>{{/if}}{{/if}}
         {{!-- The GM's add-to-shop picker (stocks a vendor; never buys — hence not the cart icon). --}}
         {{#if @root.isCatalog}}{{#if @root.isGM}}{{#unless r.ammo}}
         <button type="button" class="cp-add-to-shop-btn" title="{{localize "CYBERPUNK.ShopAddTo"}}"><i class="fa-solid fa-square-plus"></i></button>
