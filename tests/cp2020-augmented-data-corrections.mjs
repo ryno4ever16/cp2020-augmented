@@ -115,6 +115,25 @@ try {
         created.push(it);
         return it;
       };
+      // ── The add-on packs' stat sweep (2026-12-24): the printed lines, read in the books, land on an import ──
+      // Each leg imports the REAL pack record so the preCreate chain fires; the negative is a record the sweep
+      // left alone. The pack stores strings for several numbers, so the asserts coerce where the pack does.
+      const detective = await mkFrom("cyberpunk2020.pistols-add", "Ou5HIHVrz2idyMTY");
+      ok("add-pack sweep: Colt .38 Detective damage 2D6 → 1D6+2 (Core)", detective.system.damage === "1D6+2", detective.system.damage);
+      const x38 = await mkFrom("cyberpunk2020.pistols-add", "FRWhzXdr0my2bkpM");
+      ok("add-pack sweep: Federated Arms X-38 damage 2D6, bore .38, cost 35 (three fields of one record)",
+        x38.system.damage === "2D6" && x38.system.ammoType === ".38" && Number(x38.system.cost) === 35,
+        JSON.stringify({ d: x38.system.damage, a: x38.system.ammoType, c: x38.system.cost }));
+      const ragnarok = await mkFrom("cyberpunk2020.rifles-add", "3kKndTb2QUa6xHFz");
+      ok("add-pack sweep: Ragnarok CAWS rate 1 → 20 with the printed 2 as the single-shot rate",
+        Number(ragnarok.system.rof) === 20 && Number(ragnarok.system.rofSemi) === 2, JSON.stringify({ rof: ragnarok.system.rof, semi: ragnarok.system.rofSemi }));
+      const ak = await mkFrom("cyberpunk2020.rifles-add", "IRgTnPCD8XP4ErUu");
+      ok("add-pack sweep: AK47 WA 0, rate 20, range 400 (Core's AK 47 line)",
+        Number(ak.system.accuracy) === 0 && Number(ak.system.rof) === 20 && Number(ak.system.range) === 400,
+        JSON.stringify({ wa: ak.system.accuracy, rof: ak.system.rof, r: ak.system.range }));
+      const mauser = await mkFrom("cyberpunk2020.pistols-add", "0A6g8QQ8lJi9AYuH");
+      ok("add-pack sweep: a record the sweep left alone imports as shipped (Mauser C96 2D6, 20 shots) — negative",
+        mauser.system.damage === "2D6" && Number(mauser.system.shots) === 20, JSON.stringify({ d: mauser.system.damage, s: mauser.system.shots }));
       const kiroshi = await mkFrom(PACK, "6YZWh3c73DRynHoi");
       ok("PR41: Kiroshi humanityCost '3d6+' → '3d6'", kiroshi.system.humanityCost === "3d6", kiroshi.system.humanityCost);
       // BigRipp (table report 2026-11-04): the base records become a melee Weapon work-type, 2D6, edged — and the

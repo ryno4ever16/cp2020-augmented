@@ -340,9 +340,33 @@ export const DATA_CORRECTIONS = {
       availability: "Excellent",
     } },
     // ── " AP"-suffixed damage strings (sweep class E1) ──
-    Ff2yM36UEUKEgC5b: apDamage("4D6"),  // Arasaka WSSA Sniper System — was "4D6 AP"
+    Ff2yM36UEUKEgC5b: { patch: { damage: "4D6", ap: true, range: 600 } },  // Arasaka WSSA Sniper System — was "4D6 AP"; range 800 → 600 (Solo of Fortune 2)
     EqupdgO5LXciazY8: apDamage("4D6"),  // OTs-14 Groza — was "4D6 AP"
     xoAhnFlX6ejjClzs: apDamage("4D6"),  // Tsunami Arms King-Snip — was "4D6 AP"
+    // ── 2026-12-24 sweep of this pack against the printed stat lines: each value below was read in the book the
+    //    record cites (Blackhand's Street Weapons reprints most lines and names the source); a figure the books
+    //    disagree on is left alone. The pack stores ONE rate of fire, so a printed a/b is the full rate, a as rofSemi.
+    "3kKndTb2QUa6xHFz": { rofSemi: 2, patch: { rof: 20, rofSemi: 2 } },  // Tsunami Arms Ragnarok CAWS — rof 1 → 20 (2/20) (Pacific Rim, Blackhand's)
+    "4z8JNyzfIWKwgfeR": { rofSemi: 2, patch: { rof: 10, rofSemi: 2 } },  // Luigi Franchi P.16 — rof 4 → 10 (2/10) (Blackhand's, Eurosource)
+    DlwjNQXara9CWWg2: { rofSemi: 3, patch: { rof: 10, rofSemi: 3 } },  // Militech Bulldog Compact Assault Shotgun — rof 2 → 10 (3/10) (Corpbook 2, Blackhand's)
+    E5b5coBAjb3PWaqY: { cost: 150, patch: { reliability: "Standard" } },  // CCMMC QI-15 — reliability VeryReliable → Standard; cost 1000 → 150 (Blackhand's, Pacific Rim)
+    HXgVQdjMfk0MrzKb: { rofSemi: 3, patch: { rof: 30, rofSemi: 3, range: 400 } },  // Sternmeyer M-95 A (CG-13 — rof 50 → 30 (3/30); range 500 → 400 (Blackhand's)
+    IRgTnPCD8XP4ErUu: { patch: { accuracy: 0, rof: 20, range: 400 } },  // Kalashnikov AK47 — accuracy -1 → 0; rof 30 → 20; range 300 → 400 (Core)
+    RbqJ3dr7CE6RPphF: { patch: { reliability: "VeryReliable", range: 400 } },  // Fabrica de Armas M-2012 — reliability Standard → VeryReliable; range 350 → 400 (Blackhand's, Interface 1.1)
+    Sstc0cssOZBk1w1u: { rofSemi: 3, patch: { rof: 10, rofSemi: 3 } },  // StreetTech M-12 CAW — rof 2 → 10 (3/10) (Blackhand's)
+    VD41xvbaBthVkQbP: { patch: { reliability: "VeryReliable" } },  // Royal Enfield Ordnance 7.5 mm LPA1 — reliability Standard → VeryReliable (Blackhand's)
+    YRil1Xf1XGHVuLwv: { patch: { damage: "2D6+3", range: 100 } },  // Nomad .357 Magnum Automatic Carbine — damage 3D6+2 → 2D6+3; range 250 → 100 (Blackhand's)
+    YcZl8mI3OnbZGONC: { patch: { range: 400 } },  // Federated Arms Light Assault 15 — range 300 → 400 (Blackhand's)
+    ZnS9UGFFPcEI9sSs: { patch: { rof: 2 } },  // Mustang Arms Raider — rof 1 → 2 (Blackhand's)
+    celZ8wGTomCWK7yl: { patch: { accuracy: 1, damage: "4D6+2", rof: 2, range: 200 } },  // Nomad .44 Magnum Lever-Action Rifle — accuracy 0 → 1; damage 4D6 → 4D6+2; rof 1 → 2; range 150 → 200 (Blackhand's)
+    eaLUkgFnFIg3NyRk: { patch: { accuracy: 0, damage: "6D6+2" } },  // FN FAL — accuracy 1 → 0; damage 5D6+2 → 6D6+2 (Core)
+    edgc6TGPbO4KzoHy: { patch: { range: 400 } },  // Militech Dragon — range 300 → 400 (Blackhand's)
+    k2Wo9K5tN8WnaHze: { patch: { rof: 2 } },  // Militech M12 Shotgun — rof 1 → 2 (Chromebook 1/2, Blackhand's)
+    kPjPqzoB6HePkRTU: { patch: { damage: "1D6", ammoType: "5mm" } },  // Militech Ninja — damage 1D6+1 → 1D6; ammoType 6 mm → 5 mm (Blackhand's)
+    ruuUjM4he3JeetPF: { rofSemi: 1, patch: { rof: 3, rofSemi: 1 } },  // Metacorp Warhammer Assault Shotgun — rof 1 → 3 (1/3) (Blackhand's)
+    uw1wXiIiSZbR1c7U: { cost: 125 },  // CCMMC Jinhua M-7 — cost 320 → 125 (Pacific Rim, Blackhand's)
+    uyhsY80dfiiQwV4N: { patch: { range: 200 } },  // Darra-Polytechnic M-9 — range 400 → 200 (Blackhand's)
+    ydN5kbN6z94I6ppD: { cost: 800, patch: { range: 400 } },  // Militech MK IV — range 350 → 400; cost 600 → 800 (Blackhand's, Corpbook 2)
   },
   "cyberpunk2020.pistols-add": {
     // ── " AP"-suffixed damage strings (sweep class E1) ──
@@ -353,6 +377,30 @@ export const DATA_CORRECTIONS = {
     Juv0gu2yUtSPxCUt: apDamage("3D6"),    // KBP Udar — was "3D6 AP"
     "3WHvBR8eQl29lABE": apDamage("5D6"),  // Militech Boomer Buster .477 — was "5D6 AP"
     "0plHCzWiYgjpWuZj": apDamage("3D6"),  // OTs-20 Gnome — was "3D6 AP"
+    // ── 2026-12-24 sweep of this pack against the printed stat lines: each value below was read in the book the
+    //    record cites (Blackhand's Street Weapons reprints most lines and names the source); a figure the books
+    //    disagree on is left alone. The pack stores ONE rate of fire, so a printed a/b is the full rate, a as rofSemi.
+    D3yoBbsOkBYjqG6Y: { patch: { rof: 1 } },  // Colt Model AMT 2000 — rof 2 → 1 (Core)
+    DIMcYd1WU9KQLDb1: { cost: 150 },  // Leroi Maxi 10 — cost 225 → 150 (Blackhand's)
+    FRWhzXdr0my2bkpM: { cost: 35, patch: { damage: "2D6", ammoType: ".38" } },  // Federated Arms X-38 — damage 1D6+2 → 2D6; ammoType 7 mm → .38; cost 60 → 35 (Blackhand's)
+    JcKQ0m4cSvYQdxaD: { patch: { ammoType: ".338", rof: 3 } },  // Nova Arms Citygun — ammoType 11 mm → .338; rof 1 → 3 (Chromebook 1/2, Blackhand's)
+    Ou5HIHVrz2idyMTY: { patch: { damage: "1D6+2" } },  // Colt .38 Detective — damage 2D6 → 1D6+2 (Core)
+    Q9j4ahQrldsK7cLZ: { patch: { accuracy: 1, shots: 10, shotsLeft: 10 } },  // Kang Tao Type 97 — accuracy -1 → 1; shots 12 → 10 (Blackhand's)
+    QPrqAojL7MEtP8y9: { patch: { reliability: "Standard" } },  // Llama Comanche V.44 Magnum — reliability very reliable → standard (Core)
+    YJjjMum9R54fSQEJ: { cost: 480, patch: { accuracy: 2, reliability: "VeryReliable" } },  // Beretta 97P — accuracy 1 → 2; reliability standard → very reliable; cost 400 → 480 (Blackhand's)
+    YWyTvXI3MrrIYzdA: { patch: { availability: "Rare" } },  // 454 Magnum Disposable — availability Excellent → Rare (Blackhand's, Interface 1.1)
+    g5v4las3HyaUxd2q: { patch: { range: 50 } },  // Espinoza One Shot — range 30 → 50 (Blackhand's)
+    ifSYgVrInw4aBpJI: { patch: { range: 50 } },  // Federated Arms 454 DA Super Chief — range 60 → 50 (Blackhand's)
+    jND0VV79RY0YPUGS: { patch: { rof: 3 } },  // Tsunami Arms Express Racegun — rof 2 → 3 (Solo of Fortune 2, Blackhand's)
+    joWTqFllWu5233op: { patch: { damage: "2D6+3" } },  // Nomad .357 Magnum Revolver — damage 3D6+2 → 2D6+3 (Blackhand's)
+    oPGyEwV0YrirrBgA: { cost: 999 },  // Nova Arms Stallone — cost 1000 → 999 (Solo of Fortune 2, Blackhand's)
+    q8KA6AFmvTCcljVy: { patch: { range: 50 } },  // Stein & Wasserman Tri-Star — range 25 → 50 (Chromebook 1/2, Blackhand's)
+    uq5GjmvcHlbbjDf6: { patch: { reliability: "VeryReliable" } },  // Mustang Arms Mark II — reliability unreliable → very reliable (Solo of Fortune 2, Blackhand's)
+    wOonXxgkSlsSwJT7: { patch: { ammoType: ".41" } },  // Budget Arms C-41 — ammoType 9 mm → .41 C (Blackhand's)
+    xHUEiyinV1REkJz7: { patch: { damage: "2D6+3" } },  // Nomad .357 Magnum Autoloader — damage 3D6+2 → 2D6+3 (Blackhand's)
+    z145Z1C7zCYKQTzV: { cost: 60, patch: { range: 50 } },  // SCI Starrior 4 — range 30 → 50; cost 35 → 60 (Blackhand's)
+    zg290YWKz5w15HoH: { patch: { shots: 18, shotsLeft: 18 } },  // Nova Arms Model 757 Cityhunter — shots 12 → 18 (Blackhand's)
+    zuoC1YuDuZ0yMgqh: { patch: { ammoType: ".22", range: 50 } },  // Federated Arms Impact — ammoType 5 mm → .22; range 30 → 50 (Blackhand's)
   },
   "cyberpunk2020.smgs-add": {
     // Concealability was authored as free text; these are the enum values (lookups.js
@@ -362,7 +410,7 @@ export const DATA_CORRECTIONS = {
     // catalog offers the named record only (catalog.js `browsable`); the document itself is untouched and
     // an item a shop already stocks from here still resolves.
     Ubxx6nrlV5OVOrDS: { duplicateOf: "cyberpunk2020.submachineguns.5PIcgtNXDW6FgPEo", patch: { concealability: "ConcealJacket" } },     // H&K MP-2013 — was "jacket"
-    VCNhTdWnVoPTYYzi: { duplicateOf: "cyberpunk2020.submachineguns.x0X4jTAKqegwNUPk", patch: { concealability: "ConcealJacket" } },     // H&K MPK-9 — was "jacket"
+    VCNhTdWnVoPTYYzi: { duplicateOf: "cyberpunk2020.submachineguns.x0X4jTAKqegwNUPk", patch: { concealability: "ConcealJacket", range: 150 } },     // H&K MPK-9 — was "jacket"; range 200 → 150 (Core, Blackhand's)
     tUw3deoRLKzUbQEI: { duplicateOf: "cyberpunk2020.submachineguns.Y5Y4fkvE0YWeS5M8", patch: { concealability: "ConcealLongcoat" } },   // H&K MPK-11 — was "long coat"
   },
   "cyberpunk2020.pistols": {
