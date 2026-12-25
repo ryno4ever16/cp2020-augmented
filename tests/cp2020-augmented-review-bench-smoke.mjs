@@ -26,6 +26,9 @@ const ok = (n, p, d = "") => { checks.push({ n, p: !!p, d: String(d) }); console
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
 const errors = [];
+// A crash mid-section (an evaluate whose page navigated away, a thrown fixture read) used to lose everything the page had
+// said: print the captured errors and where the page ended up before the process dies (2026-12-24).
+process.on("uncaughtException", (e) => { console.log(`CRASH: ${e?.message ?? e}`); console.log(`  page url: ${(() => { try { return page.url(); } catch (_e) { return "?"; } })()}`); console.log(`  page errors (${errors.length}): ${errors.slice(0, 8).join(" | ")}`); process.exit(1); });
 // The null-volume line is the effect engine's own teardown race (a sound handle torn down
 // mid-stop) — whitelisted as engine-side by the status-fx / fx-rail / vehicle-seating specs;
 // same exclusion here so a burst's audio teardown cannot fail an unrelated leg.
