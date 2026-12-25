@@ -123,9 +123,12 @@ const res = await page.evaluate(async () => {
     victim  = await Actor.create({ name: "__PWK__LIFE Victim",  type: "character" });
     // actorLink: true — an unlinked token's engine reads a different document than the spec does.
     // ⚠ RESOLVED BY NAME, never by return position (createEmbeddedDocuments does not promise order).
+    // Both figures stand in the scene's LEFT PADDING (x < the rect's 500): the bench scene is a walled map whose outer
+    // wall runs down x=513, and a victim on the map with the shooter in the padding read "behind a wall — exempt"
+    // (damage 0) once that map was the active scene (2026-12-24). The padding has no walls; the 400 px lane is kept.
     const made = await scene.createEmbeddedDocuments("Token", [
-      { name: "__PWK__LIFE Shooter", actorId: shooter.id, actorLink: true, x: 300, y: 1200, width: 1, height: 1, rotation: 0 },
-      { name: "__PWK__LIFE Victim",  actorId: victim.id,  actorLink: true, x: 700, y: 1200, width: 1, height: 1 },
+      { name: "__PWK__LIFE Shooter", actorId: shooter.id, actorLink: true, x: 50, y: 1200, width: 1, height: 1, rotation: 0 },
+      { name: "__PWK__LIFE Victim",  actorId: victim.id,  actorLink: true, x: 450, y: 1200, width: 1, height: 1 },
     ]);
     const byName = (n) => made.find(t => t.name === n) ?? [...scene.tokens].find(t => t.name === n);
     shooterTok = byName("__PWK__LIFE Shooter");
