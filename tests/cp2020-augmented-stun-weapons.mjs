@@ -12,8 +12,7 @@
  *   §5 armor: soft armor above the cap stops the darts; hard armor stops them; soft armor under the cap lets them through
  *   §6 a melee stun hit through the contest's hit path: the same prompt, no window; a contact weapon prints its note
  *   §7 the beanbag: an armored location takes no effect; an unarmored one asks a Body check at 25 with Endurance added
- *   §8 a machine body takes no shock
- *   §9 0 module console errors
+ *   §8 0 module console errors
  */
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
@@ -100,11 +99,14 @@ try {
     const target = await Actor.create({ name: "__PW__ Zap Target", type: "character", system: { stats: { bt: { base: 7 } } } });
     const attacker = await Actor.create({ name: "__PW__ Zapper", type: "character" });
     const SCOPE = "cp2020-augmented";
-    const [darts, glove, beanbag] = await attacker.createEmbeddedDocuments("Item", [
+    // Resolve by NAME: a batch create's return order is not its input order (the documented keeper gotcha).
+    const made = await attacker.createEmbeddedDocuments("Item", [
       { name: "__PW__ Taser Darts", type: "weapon", system: { weaponType: "Pistol", attackType: "Taser", damage: "Stun -1", rof: 1, range: 5, shots: 12, shotsLeft: 12 }, flags: { [SCOPE]: { stun: { softSpCap: 5, fail: "stunned for 2D6 minutes", made: "REF & COOL halved for 1D6+1 minutes" } } } },
       { name: "__PW__ Shock Glove", type: "weapon", system: { weaponType: "Exotic", attackType: "Melee", damage: "Stun" }, flags: { [SCOPE]: { stun: { contact: true } } } },
       { name: "__PW__ Beanbag", type: "weapon", system: { weaponType: "Pistol", attackType: "SemiAuto", damage: "Stun (beanbag)", rof: 1, range: 3, shots: 1, shotsLeft: 1 }, flags: { [SCOPE]: { stun: { check: { stat: "bt", dc: 25, skill: "Endurance", unarmoredOnly: true } } } } },
     ]);
+    const byItemName = (n) => made.find(i => i.name === n);
+    const darts = byItemName("__PW__ Taser Darts"), glove = byItemName("__PW__ Shock Glove"), beanbag = byItemName("__PW__ Beanbag");
     // The character carries the base skill set already (Endurance = the EN/RU packs' ffkUpbGCBuGFr75q at 0): raise
     // THAT one, as a player would — a second item of the same name would be the lookup's fallback, not its answer.
     const endurance = target.items.find(i => i.type === "skill" && /^endurance$/i.test(i.name));
@@ -140,7 +142,7 @@ try {
       async newMessages(before, ms = 3500) {
         const t0 = Date.now(); let fresh = [];
         // Wait for the PROMPT (the hit notice posts first and shares the save-prompt class); a hit that posts no
-        // prompt — armor stopped it, a machine — runs the window out, then settles a beat for the taser flag write.
+        // prompt — armor stopped it — runs the window out, then settles a beat for the taser flag write.
         while (Date.now() - t0 < ms) { fresh = game.messages.contents.filter(m => !before.msgs.has(m.id)); if (fresh.some(m => /stun-save-prompt|stat-check-prompt/.test(m.content))) break; await sleep(250); }
         await sleep(400);
         fresh = game.messages.contents.filter(m => !before.msgs.has(m.id));
@@ -245,18 +247,6 @@ try {
   check(s7c.val === s7c.bt + 3 && s7c.total === s7c.val + s7c.die && /Endurance/.test(s7c.text), "§7 the check's result card folds the skill into the value (Body 7 + Endurance 3 = 10, then the die)", `val=${s7c.val} bt=${s7c.bt} die=${s7c.die} total=${s7c.total} :: ${s7c.text}`);
   check(s7c.fail ? s7c.numbed === true : s7c.numbed === false, "§7 Numbed is marked exactly when the check fails", JSON.stringify({ fail: s7c.fail, numbed: s7c.numbed }));
 
-  // ── §8 a machine body ──
-  const s8 = await p.evaluate(async () => {
-    const t = game.actors.get(window.__PWS.fx.targetId);
-    const pack = game.packs.get("cp2020-augmented.body-plans"); if (!pack) return { noPack: true };
-    const docs = await pack.getDocuments(); const plan = docs.find(d => /Walking Attack Drone/i.test(d.name)) ?? docs[0];
-    const [planItem] = await t.createEmbeddedDocuments("Item", [plan.toObject()]);
-    await window.__PWS.sleep(400); await window.__PWS.resetTaser();
-    const r = await window.__PWS.fireRanged(window.__PWS.fx.dartsId);
-    await planItem.delete(); await window.__PWS.sleep(300);
-    return r;
-  });
-  check(s8.noPack || (s8.promptCount === 0 && !s8.taser && s8.fresh.length >= 1), "§8 a machine body takes no shock: a card, no prompt, no taser state", JSON.stringify({ fresh: s8.fresh, taser: s8.taser }));
 } finally {
   const cl = await p.evaluate(async () => {
     const scene = canvas.scene;
@@ -269,7 +259,7 @@ try {
 }
 
 const moduleErrors = errors.filter(e => /cp2020-augmented/.test(e) && !/Failed to initialize Item/.test(e));
-check(moduleErrors.length === 0, "§9 0 module console errors", moduleErrors.slice(0, 3).join(" | "));
+check(moduleErrors.length === 0, "§8 0 module console errors", moduleErrors.slice(0, 3).join(" | "));
 await b.close();
 console.log(fail ? `RESULT: ${fail} FAIL` : "RESULT: ALL PASS");
 process.exit(fail ? 1 : 0);

@@ -133,9 +133,13 @@ const r = await p.evaluate(async () => {
     marker: (actor.getFlag(SCOPE, "consumableState") ?? [])[0]?.turnsLeft ?? null,
     pill: kindsOf().includes("timer"),
     iconExists: !!icon,
-    // Read the SOURCE duration — the prepared duration object is normalized against the (absent)
-    // combat and reports null rounds (same _source discipline the mech engines use for snapshots).
-    iconRounds: icon?._source?.duration?.rounds ?? null,
+    // ONE CLOCK (2026-11-04, module/mech/consumable.js addTimerIcon): the icon carries NO duration value and a
+    // MODULE-NAMED expiry — core v14 counts it temporary (the token draws it) yet never expires it itself; the turns
+    // left ride in its NAME, refreshed by the module's tick. Read the SOURCE (the prepared duration is normalized).
+    iconDurationValue: icon?._source?.duration?.value ?? null,
+    iconExpiry: icon?._source?.duration?.expiry ?? null,
+    iconTemporary: icon?.isTemporary ?? null,
+    iconName: icon?.name ?? null,
     iconInert: (icon?.changes ?? []).length === 0
   };
 
@@ -188,7 +192,7 @@ const checks = [
   ["e2e: stat tooltip names the contributing item in a breakdown", r.tooltip.named === true && r.tooltip.shape === true],
   ["e2e: active rows badge, inert rows don't", r.badges.litRow === true && r.badges.inertRow === false && r.badges.cyberRow === true],
   ["e2e: quick-off writes the advertised path + pill leaves the strip", r.quickOff.lightOff === true && r.quickOff.pillGone === true],
-  ["e2e: timer start — marker + strip pill + inert token icon (rounds set)", r.timerStart.marker === 2 && r.timerStart.pill === true && r.timerStart.iconExists === true && r.timerStart.iconRounds === 2 && r.timerStart.iconInert === true],
+  ["e2e: timer start — marker + strip pill + inert token icon (no duration value, module-named expiry, turns in the name)", r.timerStart.marker === 2 && r.timerStart.pill === true && r.timerStart.iconExists === true && r.timerStart.iconDurationValue === null && r.timerStart.iconExpiry === "cp2020-augmented.consumableTick" && r.timerStart.iconTemporary === true && /\(2 turn\(s\) left\)$/.test(r.timerStart.iconName ?? "") && r.timerStart.iconInert === true],
   ["e2e: wear-off prunes the token icon with the marker", r.timerExpiry.flagCleared === true && r.timerExpiry.iconPruned === true],
   ["0 console errors", errors.length === 0]
 ];

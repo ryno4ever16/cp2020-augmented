@@ -375,12 +375,14 @@ const res = await page.evaluate(async () => {
     const lowerEdgeY = Math.max(pts?.[1] ?? 0, pts?.[7] ?? 0);
     const edgeActor = await Actor.create({ name: "__PWK__SPREAD Edge Fig", type: "npc" });
     const clearActor = await Actor.create({ name: "__PWK__SPREAD Clear Fig", type: "npc" });
-    const [edgeTok, clearTok] = await scene.createEmbeddedDocuments("Token", [
+    // Resolve by NAME: a batch create's return order is not its input order (the documented keeper gotcha).
+    const made5b = await scene.createEmbeddedDocuments("Token", [
       // top edge 10 px INSIDE the strip's lower edge → the square overlaps, the centre (gsz/2 lower) does not
       { name: edgeActor.name, actorId: edgeActor.id, actorLink: true, x: 500, y: Math.round(lowerEdgeY - 10), width: 1, height: 1 },
       // top edge 30 px BELOW the strip's lower edge → no overlap at all
       { name: clearActor.name, actorId: clearActor.id, actorLink: true, x: 500, y: Math.round(lowerEdgeY + 30), width: 1, height: 1 },
     ]);
+    const edgeTok = made5b.find(t => t.name === edgeActor.name), clearTok = made5b.find(t => t.name === clearActor.name);
     await sleep(400);
     const edgeCentreY = edgeTok.y + gsz / 2;
     ok("§5b fixture: the edge figure's CENTRE lies outside the strip while its square crosses it", edgeCentreY > lowerEdgeY && edgeTok.y < lowerEdgeY, `centreY=${edgeCentreY} lowerEdge=${lowerEdgeY} top=${edgeTok.y}`);
