@@ -59,6 +59,11 @@ const r = await gm.evaluate(async () => {
   // ── fixtures ──────────────────────────────────────────────────────────────────────────────────
   const settingWas = game.settings.get(SCOPE, "flameBurnArmor");
   await game.settings.set(SCOPE, "flameBurnArmor", "bypass");
+  // The base rules a natural 1 a miss while its fumble table is on (`_maybeApplyRangedFumble`, base item.js): one live
+  // shot in ten then opens no window, and §4/§8 read as a product failure. Stood down for the run, restored in finally.
+  const fumbleTableWas = game.settings.get("cyberpunk2020", "fumbleTableEnabled");
+  await game.settings.set("cyberpunk2020", "fumbleTableEnabled", false);
+  out.notes.fumbleTableWas = fumbleTableWas;
   for (const c of game.combats.filter(c => c.combatants.some(x => x.name?.startsWith("__PW__FL")))) await c.delete().catch(() => {});
   const scene = canvas.scene;
   for (const t of scene.tokens.filter(t => t.name?.startsWith("__PW__FL"))) await t.delete().catch(() => {});
@@ -254,6 +259,7 @@ const r = await gm.evaluate(async () => {
   } finally {
     await closeWindows();
     await game.settings.set(SCOPE, "flameBurnArmor", settingWas ?? "bypass").catch(() => {});
+    await game.settings.set("cyberpunk2020", "fumbleTableEnabled", fumbleTableWas).catch(() => {});
     for (const c of game.combats.filter(c => c.combatants.some(x => x.name?.startsWith("__PW__FL")))) await c.delete().catch(() => {});
     await sleep(400);
     for (const t of scene.tokens.filter(t => t.name?.startsWith("__PW__FL"))) await t.delete().catch(() => {});

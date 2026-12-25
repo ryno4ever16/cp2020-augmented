@@ -5,6 +5,8 @@
  * square inside counts), and at close range two adjacent figures are both hit only when the 1 m strip straddles the
  * line between them — book-true, unintuitive, and the preview never said who was inside. The rule is unchanged;
  * the preview now answers the question on screen, with the SAME overlap test the planted pattern resolves by.
+ * The fixture reads the viewed scene's grid distance (the 1 m strip is 1/distance squares wide) and seats the bystander
+ * half a square clear of the row strip on any grid — a 0.5 m-square assumption missed the bench's 1 m squares by a pixel.
  *   §1 aiming the strip onto a figure: the victims line names it and counts one; the module reports its id
  *   §2 a figure beside the strip is not named; the shooter is never named
  *   §3 the strip swung across both figures names both and counts two
@@ -44,18 +46,22 @@ try {
   fx = await p.evaluate(async () => {
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const scene = canvas.scene; const gs = scene.grid.size;
+    // The 1 m CLOSE strip is 1/distance squares wide: one square on the bench scene's 1 m grid, two on the gym's 0.5 m grid.
+    // Beside sits half a square clear of the row strip whatever the grid: 1.5 squares down on 1 m squares, 2 on 0.5 m.
+    const mPerSq = Number(scene.grid.distance) || 1;
+    const dySq = 0.5 / mPerSq + 1;
     for (const t of scene.tokens.filter(t => t.name?.startsWith("__PW__"))) await t.delete().catch(() => {});
     for (const a of game.actors.filter(a => a.name.startsWith("__PW__"))) await a.delete().catch(() => {});
     const mk = async (name) => (await Actor.create({ name, type: "character" })).id;
     const x0 = scene.dimensions.sceneX + 6 * gs, y0 = scene.dimensions.sceneY + 6 * gs;
     // The shooter at (0,0); Downrange 4 squares to the right on the same row (in a 1 m strip aimed along the row);
-    // Beside 4 squares right and 2 squares down: out of that strip by half a square, and inside a strip swung onto the
-    // midpoint between the two by half a square (the scene's squares are 0.5 m, so the 1 m strip is two squares wide;
-    // a figure three squares down sat exactly on the swung strip's edge and the overlap was a rounding call).
+    // Beside 4 squares right and dySq down: half a square clear of that strip, and inside a strip swung onto the midpoint
+    // between the two by a quarter-square or more on either grid (a bystander a full square further down sat 1 px outside
+    // the swung strip on 1 m squares — a rounding call that read as a product red in the 2026-12-25 battery).
     const madeToks = await scene.createEmbeddedDocuments("Token", [
       { name: "__PW__ Shooter", actorId: await mk("__PW__ Shooter"), actorLink: true, x: x0, y: y0 },
       { name: "__PW__ Downrange", actorId: await mk("__PW__ Downrange"), actorLink: true, x: x0 + 4 * gs, y: y0 },
-      { name: "__PW__ Beside", actorId: await mk("__PW__ Beside"), actorLink: true, x: x0 + 4 * gs, y: y0 + 2 * gs },
+      { name: "__PW__ Beside", actorId: await mk("__PW__ Beside"), actorLink: true, x: x0 + 4 * gs, y: y0 + dySq * gs },
     ]);
     // Resolved by NAME: createEmbeddedDocuments does not return the documents in input order, and a destructure
     // here handed the preview the wrong figure as its shooter (the line then named the shooter and missed the aim).
@@ -64,7 +70,7 @@ try {
     await sleep(700);
     const placement = await import("/modules/cp2020-augmented/module/combat/spread-placement.js");
     window.__PWV = {
-      placement, sleep, gs,
+      placement, sleep, gs, dySq, mPerSq,
       ids: { shooter: shooter.id, down: down.id, beside: beside.id },
       toClient(wx, wy) { const q = canvas.stage.worldTransform.apply(new PIXI.Point(wx, wy)); return { x: q.x, y: q.y }; },
       async aimAt(wx, wy) { const c = this.toClient(wx, wy); window.dispatchEvent(new PointerEvent("pointermove", { clientX: c.x, clientY: c.y, bubbles: true })); await sleep(200); },
@@ -72,9 +78,9 @@ try {
       caught() { return typeof placement.spreadPreviewCaughtIds === "function" ? placement.spreadPreviewCaughtIds() : null; },
       center(id) { const t = canvas.tokens.get(id); return { x: t.center.x, y: t.center.y }; },
     };
-    return { drawn: ["shooter", "down", "beside"].every(k => !!canvas.tokens.get(window.__PWV.ids[k])), api: typeof placement.spreadPreviewCaughtIds === "function" };
+    return { drawn: ["shooter", "down", "beside"].every(k => !!canvas.tokens.get(window.__PWV.ids[k])), api: typeof placement.spreadPreviewCaughtIds === "function", sceneName: scene.name, mPerSq, dySq };
   });
-  check(fx.drawn, "fixture: three figures drawn on the viewed scene");
+  check(fx.drawn, "fixture: three figures drawn on the viewed scene", JSON.stringify({ scene: fx.sceneName, mPerSq: fx.mPerSq, besideDownSq: fx.dySq }));
   check(fx.api, "§0 the preview exposes who it has caught", `spreadPreviewCaughtIds: ${fx.api}`);
 
   const r = await p.evaluate(async () => {
@@ -88,10 +94,10 @@ try {
     // §1 onto Downrange
     const d = V.center(V.ids.down); await V.aimAt(d.x, d.y);
     out.s1 = { text: V.victims(), caught: V.caught() };
-    // §3 swing the strip down onto both: aim at the midpoint between Downrange's centre and Beside's (4 right, 1 down
-    // from the shooter's centre) — each figure's square then overlaps the 1 m strip by half a square.
+    // §3 swing the strip down onto both: aim at the midpoint between Downrange's centre and Beside's (4 right, dySq/2
+    // down from the shooter's centre) — each figure's square then overlaps the 1 m strip on either grid.
     const s = V.center(V.ids.shooter);
-    await V.aimAt(s.x + 4 * V.gs, s.y + 1 * V.gs);
+    await V.aimAt(s.x + 4 * V.gs, s.y + (V.dySq / 2) * V.gs);
     out.s3 = { text: V.victims(), caught: V.caught() };
     // §4 nobody: aim the other way
     await V.aimAt(s.x - 4 * V.gs, s.y - 4 * V.gs);
