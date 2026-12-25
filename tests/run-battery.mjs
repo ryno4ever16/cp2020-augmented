@@ -322,6 +322,10 @@ const rows = [];
 const batteryStart = Date.now();
 let sinceHeal = 0;
 let firstSuite = true;
+// One heal BEFORE the first suite: the world the battery inherits is whatever the last hand or keeper left — the
+// 2026-12-24 run inherited a non-canon active scene and carried it through 208 suites (the heal is also post-red
+// and periodic, below; rig-restore.mjs, which restores the canon scene by name, sorts LAST and so never helped).
+if (guardOn && fs.existsSync(PREFLIGHT)) await healWorld("[pre-run]");
 for (const s of suites) {
   if (!firstSuite && SUITE_GAP_MS > 0) await new Promise((r) => setTimeout(r, SUITE_GAP_MS));
   firstSuite = false;

@@ -1,6 +1,7 @@
 /** Pre-flight for the battery baseline. Reads (and where documented, restores) the three world
  *  conditions that produce spurious reds across many suites at once:
- *    1. an ACTIVE scene (no active scene => canvas.ready false => ~10 suites red with no defect),
+ *    1. the CANON scene active (none active => canvas.ready false => ~10 suites red with no defect; ANOTHER
+ *       scene active => the geometry keepers measure a bench they were not written for),
  *    2. the mechDocumentAutomation world setting left OFF by an earlier suite's exit,
  *    3. stray __PW__ fixture actors left behind by an earlier suite's exit.
  *  Report-only for anything not on that list. */
@@ -22,9 +23,13 @@ const r = await p.evaluate(async () => {
 
   // 1. active scene
   out.activeSceneBefore = game.scenes.active?.name ?? null;
-  if (!game.scenes.active) {
-    const target = game.scenes.getName("Foundry Virtual Tabletop") ?? game.scenes.contents[0];
-    if (target) await target.activate();
+  // THE CANON SCENE, by name — the rule rig-restore.mjs applies. A keeper that leaves ANOTHER scene active (a 50-px
+  // bench with walls, say) disarms the geometry keepers behind it as surely as no active scene does, and the earlier
+  // "only when none is active" test let one stay active for a whole 208-suite run (2026-12-24: two phantom reds).
+  const canon = game.scenes.getName("Foundry Virtual Tabletop");
+  const target = canon ?? (game.scenes.active ? null : game.scenes.contents[0]);
+  if (target && !target.active) {
+    await target.activate();
     await new Promise((res) => setTimeout(res, 4000));
   }
   out.activeSceneAfter = game.scenes.active?.name ?? null;
