@@ -66,7 +66,12 @@ const r = await gm.evaluate(async () => {
   } catch (e) { add("§0 modules are served", false, e.message); return out; }
   add("§0 modules are served", true);
 
-  const scene = canvas.scene;
+  // ⭐ A RANGE OF ITS OWN (2026-12-24). The shared bench is the referee's scene — walls, and standing figures that moved
+  // in with later units — and the 15 m × 8 m footprint §0 needs stopped existing on it (the 1.3.0-prep battery read
+  // `11 token(s)` and returned at the guard). The sweep gets a bare 30 m × 15 m range at the bench's 0.5 m squares,
+  // VIEWED never activated (the active scene stays the rig's), and deleted in the finally below.
+  const scene = await Scene.create({ name: "__PW__FS Range", width: 3000, height: 1500, padding: 0.25, grid: { type: 1, size: 50, distance: 0.5, units: "m" }, tokenVision: false });
+  await scene.view(); await sleep(1500);
   const gs = scene.grid.size, half = gs / 2;
   const mpx = (m) => G.metersToPixels(scene, m);
   const pxm = (px) => G.pixelsToMeters(scene, px);
@@ -110,7 +115,7 @@ const r = await gm.evaluate(async () => {
     if (footprintClear(c.x, c.y)) { shooterC = c; break outer; }
   }
   const sceneNote = `scene ${Math.round(sr.width / gs)}×${Math.round(sr.height / gs)} squares, ${canvas.tokens.placeables.length} token(s), ${pxm(gs)} m/square`;
-  if (!shooterC) { add("§0 harness: a clear fixture footprint exists on the scene", false, `no clear 15 m × 8 m footprint — ${sceneNote}`); return out; }
+  if (!shooterC) { add("§0 harness: a clear fixture footprint exists on the scene", false, `no clear 15 m × 8 m footprint — ${sceneNote}`); await scene.delete().catch(() => {}); return out; }
   add("§0 harness: a clear fixture footprint exists on the scene", true, `${JSON.stringify(shooterC)} — ${sceneNote}`);
 
   const shooter = await Actor.create({ name: "__PW__FS Shooter", type: "character" }); actors.push(shooter);
@@ -154,7 +159,7 @@ const r = await gm.evaluate(async () => {
     return made;
   };
   const f253 = await importOn(shooter, "Compendium.cyberpunk2020.heavy.Item.t2CCJlFUiZx6Qumd", { system: { equipped: true, shotsLeft: 10 } });
-  if (!f253) { add("§0 the F-253 imports from the base pack", false, "fromUuid returned null"); return out; }
+  if (!f253) { add("§0 the F-253 imports from the base pack", false, "fromUuid returned null"); await scene.delete().catch(() => {}); return out; }
   const [dragon] = await shooter.createEmbeddedDocuments("Item", [{ name: "__PW__FS Dragon", type: "weapon", system: {
     weaponType: "Heavy", attackType: "Flamethrow", damage: "2d6", range: 4, rof: 1, shots: 10, shotsLeft: 10, ammoType: "Napalm",
     flameWidthM: 1, flameHitAreas: 2, overTime: [{ type: "fire", turns: 1, formula: "1d6", flat: false, ladder: ["1d6"] }], attackSkill: "Heavy Weapons", equipped: true } }]);
@@ -466,6 +471,9 @@ const r = await gm.evaluate(async () => {
     for (const t of scene.tokens.filter(t => t.name?.startsWith("__PW__FS"))) await t.delete().catch(() => {});
     for (const a of actors) await a?.delete().catch(() => {});
     await game.settings.set(SCOPE, "flameBurnArmor", settingWas).catch(() => {});
+    // the range goes last, with its regions and tokens; the canvas falls back to the rig's active scene
+    try { if (game.scenes.active && game.scenes.active.id !== scene.id) await game.scenes.active.view(); } catch (_e) { /* no active scene */ }
+    await scene.delete().catch(() => {});
   }
   return out;
 });
