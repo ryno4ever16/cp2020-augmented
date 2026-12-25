@@ -563,7 +563,6 @@
     "StunHitContactNote": " A contact weapon: it needs bare skin — the referee rules whether it found any.",
     "StunHitStoppedSoft": "<b>{weapon}</b>: the darts fail against {sp} SP of soft armor at <b>{target}</b>'s {location} (they pass up to {cap}). No shock.",
     "StunHitStoppedHard": "<b>{weapon}</b>: the darts fail against {sp} SP of hard armor at <b>{target}</b>'s {location}. No shock.",
-    "StunHitMachine": "<b>{weapon}</b> shocks <b>{target}</b> — a machine body takes no stun.",
     "StunHitBeanbagLine": "<b>{weapon}</b> hits <b>{target}</b> at the {location}, unarmored: a Very Difficult Body check or the area is numbed.",
     "StunHitBeanbagArmored": "<b>{weapon}</b> hits <b>{target}</b> at the {location}, armored ({sp} SP): no effect (Solo of Fortune 2 p.36 — only an unarmored area is numbed).",
     "BeanbagCheckTitle": "🥊 Beanbag — {name}",

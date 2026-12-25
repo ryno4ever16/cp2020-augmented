@@ -30,7 +30,6 @@
  *      apply window: a shock has no rows to apply.
  *   3. Armor: a weapon that prints a soft-armor cap (the darts) fails against hard armor at the location, or soft
  *      armor above its cap, and the card says so; a contact weapon prints its "bare skin" condition for the referee.
- *      A machine body takes no shock (docs/BODY-PLANS-SPEC.md R33).
  *   4. The stun save is asked at the weapon's printed modifier (0, −1, −2). Every successive taser hit on the same
  *      figure within three turns adds −2 (Core p.107) through the taser state the stundart round already keeps.
  *      The prompt prints the weapon's printed consequences — what a failed save means, what a made save still
@@ -50,7 +49,6 @@ import { getArmorContributors, getArmorHardness } from "./armor-layers.js";
 import { correctionFor, parseCompendiumSource } from "../data-corrections.js";
 import { damageSeatUserId, actorRefOf } from "./damage-receipt.js";
 import { isPrimaryGMSession } from "../gm-session-primary.js";
-import { isMachinePlan } from "../body/structure.js";
 
 const SCOPE = "cp2020-augmented";
 const SOCKET = `module.${SCOPE}`;
@@ -164,12 +162,6 @@ export async function resolveStunHit(payload, target) {
   const tok = _tokenFor(payload, target);
   const speaker = ChatMessage.getSpeaker({ actor: target });
   const locLabel = game.i18n.has(`CYBERPUNK.${location}`) ? localize(location) : location;
-
-  // A machine body takes no shock (R33) — the card says so and nothing is asked.
-  if (isMachinePlan(target)) {
-    await postSavePromptCard({ body: localizeParam("StunHitMachine", { weapon, target: target.name }), speaker });
-    return { outcome: "machine" };
-  }
 
   const armor = armorAtLocation(target, location);
 
