@@ -69,6 +69,10 @@ const res = await page.evaluate(async () => {
   // caller that wants the Maximum Metal lifecycle states it. See the core-mode legs at the end.
   const region = await cov.placeCoverZone({ scene, label: "__PWK__Brick", sp: 25, poolMax: 75 });
   ok("placement creates region", !!region, region?.name);
+  // The placer drops a new zone at the VIEW CENTRE — wherever the rig's scene saved its initial view (the bench's sits
+  // at 2072,1076, 72 px from §5's figure, nearer than its own Near zone). The chew legs below read values, not places,
+  // so Brick is pinned to a far corner here and §5's distances stay the keeper's own.
+  await region?.update({ shapes: [{ type: "rectangle", x: 100, y: 400, width: 100, height: 100, rotation: 0 }] });
   const b = region?.behaviors?.find(x => x.type === beh.COVER_ZONE_BEHAVIOR);
   ok("behavior prefilled sp 25", b?.system?.sp === 25);
   ok("pool seeds the stated structure = 75", b?.system?.pool === 75 && b?.system?.poolMax === 75, `${b?.system?.pool}/${b?.system?.poolMax}`);

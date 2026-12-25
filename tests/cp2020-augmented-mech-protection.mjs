@@ -75,14 +75,17 @@ const r = await p.evaluate(async () => {
   await filterFail.createEmbeddedDocuments("Item", [{ name: "__PW__Filter5", type: "misc",
     system: { equipped: true, mechProtection: { enabled: true, gas: { immune: false, mod: 0, percent: 5, damageMult: 0 }, flash: { immune: false, mod: 0 }, sonic: { immune: false, mod: 0 } } } }]);
   // ⚠ createEmbeddedDocuments return order is NOT input order — create tokens singly.
-  [tokM] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasMasked", actorId: masked.id, actorLink: true, x: 2000, y: 2000 }]);
-  [tokB] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasBare", actorId: bare.id, actorLink: true, x: 2100, y: 2000 }]);
-  [tokH] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasFilterHeld", actorId: filterHeld.id, actorLink: true, x: 2200, y: 2000 }]);
-  [tokF] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasFilterFail", actorId: filterFail.id, actorLink: true, x: 2300, y: 2000 }]);
+  // Positions in GRID units: the cloud is 6 squares across and the four figures stand on squares 20–23 of row 20, so every
+  // centre is inside it on any grid size (the literals that stood here assumed 100 px squares; on the 50 px bench the
+  // cloud was half the size and three figures stood outside it — 2026-12-24).
   const gs = scene.grid?.size ?? 100;
+  [tokM] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasMasked", actorId: masked.id, actorLink: true, x: 20 * gs, y: 20 * gs }]);
+  [tokB] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasBare", actorId: bare.id, actorLink: true, x: 21 * gs, y: 20 * gs }]);
+  [tokH] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasFilterHeld", actorId: filterHeld.id, actorLink: true, x: 22 * gs, y: 20 * gs }]);
+  [tokF] = await scene.createEmbeddedDocuments("Token", [{ name: "__PW__GasFilterFail", actorId: filterFail.id, actorLink: true, x: 23 * gs, y: 20 * gs }]);
   [region] = await scene.createEmbeddedDocuments("Region", [{
     name: "__PW__GasCloud",
-    shapes: [{ type: "rectangle", x: 1800, y: 1800, width: 6 * gs, height: 6 * gs }],
+    shapes: [{ type: "rectangle", x: 18 * gs, y: 18 * gs, width: 6 * gs, height: 6 * gs }],
     flags: { "cp2020-augmented": { isGasCloud: true, turnsLeft: 3, stunSaveMod: -2, weaponName: "__PW__ Test Gas" } }
   }]);
   combat = await Combat.create({ scene: scene.id, active: true });
