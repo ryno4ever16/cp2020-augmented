@@ -83,7 +83,9 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
    * heavy. `load` is an AMMO_MODIFIERS id; `label` overrides the modifier's own label only where the
    * plain label would not say what the reviewer is looking at (the shell's Standard IS buckshot).
    * Every pairing is checked against modifiersForCaliber below — no 9mm load lands in a 10mm gun,
-   * and no firearm-only load lands on a shell.
+   * and no firearm-only load lands on a shell — except a row marked `legacy`: a box a referee bought
+   * BEFORE the shelf changed (2026-12-23 the shotgun row lists only the printed shells, so API shot is
+   * no longer sold), which the engine still fires exactly as it did. Row 12 keeps that path on the bench.
    */
   const BENCH = [
     { n: 1,  base: "Stolbovoy St-2 Pistol",          load: "standard"    },
@@ -97,7 +99,7 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
     { n: 9,  base: "Militech Ronin Light Assault",   load: "flechette"   },
     { n: 10, base: "Arasaka Rapid Assault Shot 12",  load: "standard",   label: "Buckshot" },
     { n: 11, base: "Arasaka Rapid Assault Shot 12",  load: "slug"        },
-    { n: 12, base: "Arasaka Rapid Assault Shot 12",  load: "api"         },
+    { n: 12, base: "Arasaka Rapid Assault Shot 12",  load: "api",        legacy: true, label: "API (legacy box)" },
     { n: 13, base: "Arasaka Rapid Assault Shot 12",  load: "stundart"    },
     { n: 14, base: "Arasaka Rapid Assault Shot 12",  load: "flechette"   },
     { n: 15, base: "Barrett-Arasaka Light 20mm",     load: "standard"    },
@@ -162,7 +164,8 @@ const result = await page.evaluate(async ({ SHOOTER, STOCK }) => {
     // cartridge's spelling by value — a canonical rewrite here read as a changed cartridge (2026-11-01).
     const caliber = String(sources[r.base].system?.ammoType ?? "").trim();
     if (!caliber || caliber === "NA") { illegal.push(`${pad(r.n)} ${r.base}: no ammoType on the source item`); continue; }
-    if (!modifierAppliesToCaliber(r.load, caliber)) illegal.push(`${pad(r.n)} ${r.base}: ${r.load} is not legal on ${caliber}`);
+    // A `legacy` row is built as the box it describes, legal or not — see the bench comment above.
+    if (!r.legacy && !modifierAppliesToCaliber(r.load, caliber)) illegal.push(`${pad(r.n)} ${r.base}: ${r.load} is not legal on ${caliber}`);
   }
   if (illegal.length) return { error: `illegal (caliber, load) pairing(s): ${illegal.join(" | ")}` };
 

@@ -447,6 +447,9 @@ ok("F: and an apply route reaches the reviewer for this shot",
   `${slug.dialogs.join(",") || "no window"} / ${slug.flagged} flagged card(s) / autoApply=${setup.autoApply}`);
 
 /* ══ G. 12 shell API — the pattern's OWN fires, laid down on the shot's ARRIVAL CLOCK ═════════ */
+// ⭐ ROW 12 IS A LEGACY BOX (2026-12-24). Since the shells ruling (2026-12-23) the shelf sells a shotgun only the printed
+// shells, none of which burns yet; API shot is still fired as before by every box bought earlier, and the bench builds
+// row 12 as such a box (provision-review-bench, `legacy: true`) so this pairing keeps its pin.
 // ⏪ RE-PINNED 2026-08-19. This section used to assert the opposite: that a burning shell's fires were
 // scattered by the RESOLUTION and could not be on the canvas while the card was still waiting. The user
 // ruled the fires onto the shot's own arrival clock (FX-RAIL §6) — the same move the corridor's impact
